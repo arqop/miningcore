@@ -37,6 +37,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up Docker Buildx
+        uses: https://git.trcjr.xyz/docker/setup-buildx-action@v4.4.1
+
       - name: Build test environment
         run: |
           set -euo pipefail
