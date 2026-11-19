@@ -228,6 +228,12 @@ exit 98
 SH
 chmod +x "$work_dir/src/Native/check_cpu.sh"
 
+cat > "$work_dir/bin/nproc" <<'SH'
+#!/usr/bin/env sh
+echo 32
+SH
+chmod +x "$work_dir/bin/nproc"
+
 real_make=$(command -v make)
 cat > "$work_dir/src/Native/libmultihash/Makefile" <<'MAKE'
 .PHONY: all clean
@@ -337,9 +343,9 @@ check_driver_failure() {
       exit 1
     fi
   done
-  if ! grep -Fq -- 'libmultihash -f Makefile CPU_FLAGS=-march=x86-64-v2 -mtune=generic -maes -mpclmul' "$work_dir/trace" ||
+  if ! grep -Fq -- 'libmultihash -f Makefile -j32 CPU_FLAGS=-march=x86-64-v2 -mtune=generic -maes -mpclmul' "$work_dir/trace" ||
       grep -Eq -- '^libmultihash .*(-mavx|-march=native|HAVE_AVX)|unexpected-cpu-probe' "$work_dir/trace"; then
-    echo "Native build inherited optional CPU capabilities from its builder" >&2
+    echo "Native build parallelism or CPU baseline differed from the expected flags" >&2
     cat "$work_dir/trace" >&2
     exit 1
   fi

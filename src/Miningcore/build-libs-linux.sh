@@ -44,7 +44,7 @@ build_native_library() {
   (
     cd "$NativeDir/$component"
     make -f Makefile clean
-    make -f Makefile "$@"
+    make -f Makefile -j"$native_jobs" "$@"
   )
 
   stage_native_library "$component" "$library"
@@ -74,6 +74,8 @@ if [[ "$UNAME_P" != x86_64 ]]; then
   echo "Linux native builds currently support x86_64 only (got $UNAME_P)" >&2
   exit 64
 fi
+native_jobs=$(nproc)
+echo "Native build parallelism: $native_jobs jobs"
 export CPU_FLAGS="-march=x86-64-v2 -mtune=generic -maes -mpclmul"
 export HAVE_FEATURE="-DHAVE_SSE2 -DHAVE_SSE3 -DHAVE_SSSE3 -DHAVE_PCLMUL"
 echo "Native CPU baseline: $CPU_FLAGS"
@@ -86,7 +88,7 @@ build_native_library libodocrypt libodocrypt.so
 build_native_library libbeamhash libbeamhash.so
 build_native_library libetchash libetchash.so
 build_native_library libethhash libethhash.so
-build_native_library libethhashb3 libethhashb3.so -j
+build_native_library libethhashb3 libethhashb3.so
 build_native_library libubqhash libubqhash.so
 build_native_library libcryptonote libcryptonote.so
 build_native_library libcryptonight libcryptonight.so
@@ -116,11 +118,11 @@ build_nexapow() {
       -DSECP256K1_ENABLE_MODULE_RECOVERY=OFF \
       -DSECP256K1_ENABLE_COVERAGE=OFF \
       -DSECP256K1_ENABLE_MODULE_SCHNORR=ON
-    cmake --build build
+    cmake --build build --parallel "$native_jobs"
     cd "$NativeDir/libnexapow"
     cp "${TMPDIR:-/tmp}/secp256k1/build/libsecp256k1.a" .
     make -f Makefile clean
-    make -f Makefile
+    make -f Makefile -j"$native_jobs"
   )
 }
 
@@ -161,14 +163,14 @@ build_randomx_family() {
       "-DCMAKE_C_FLAGS=-Wa,--noexecstack $CPU_FLAGS" \
       "-DCMAKE_CXX_FLAGS=-Wa,--noexecstack $CPU_FLAGS"
     if [[ -n "$build_target" ]]; then
-      cmake --build build --target "$build_target" -j"$(nproc)"
+      cmake --build build --target "$build_target" --parallel "$native_jobs"
     else
-      cmake --build build -j"$(nproc)"
+      cmake --build build --parallel "$native_jobs"
     fi
     cd "$NativeDir/$component"
     cp "${TMPDIR:-/tmp}/$source_name/build/librandomx.a" .
     make -f Makefile clean
-    make -f Makefile
+    make -f Makefile -j"$native_jobs"
   )
 }
 
