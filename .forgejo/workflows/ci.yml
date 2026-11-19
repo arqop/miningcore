@@ -19,7 +19,7 @@ jobs:
   test-and-build:
     name: Test with PostgreSQL 17 and build Linux image
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     container:
       image: docker-registry.trcjr.xyz/infrastructure/trcjr-xyz-cicd-runner:latest
       options: --user root
@@ -28,6 +28,8 @@ jobs:
         shell: bash
     env:
       CI_INSTANCE: miningcore-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Cold runners can spend more than seven minutes unpacking build dependencies.
+      MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS: '1200'
       REGISTRY: ${{ vars.REGISTRY || 'git.trcjr.xyz' }}
 
     steps:
@@ -44,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx build --load --platform linux/amd64 --target builder \
-            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS=420 \
+            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS \
             --tag "$CI_INSTANCE:builder" .
 
       - name: Run Miningcore tests with isolated PostgreSQL
@@ -88,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx build --load --platform linux/amd64 --target runtime \
-            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS=420 \
+            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             --tag "$CI_INSTANCE:runtime" .
