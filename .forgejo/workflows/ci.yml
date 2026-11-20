@@ -86,8 +86,15 @@ jobs:
             --workdir /app \
             --env 'MININGCORE_TEST_POSTGRES=Host=postgres;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests' \
             --env LD_LIBRARY_PATH=/app/build \
-            --entrypoint dotnet "$CI_INSTANCE:builder" \
-            test src/Miningcore.Tests/Miningcore.Tests.csproj --configuration Release --verbosity normal
+            --entrypoint bash "$CI_INSTANCE:builder" -euo pipefail -c '
+              # The builder already compiled Miningcore and its native libraries.
+              dotnet build src/Miningcore.Tests.ProcessHost/Miningcore.Tests.ProcessHost.csproj \
+                --configuration Release --no-dependencies
+              test_project=src/Miningcore.Tests/Miningcore.Tests.csproj
+              dotnet build "$test_project" --configuration Release --no-dependencies
+              cmp /app/build/Miningcore.dll /app/src/Miningcore.Tests/bin/Release/net10.0/Miningcore.dll
+              dotnet test "$test_project" --configuration Release --no-build --verbosity normal
+            '
 
       - name: Build and smoke-test runtime image
         run: |
