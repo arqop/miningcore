@@ -6,7 +6,7 @@ internal static class MergedMiningPasswordParser
     {
         return !string.IsNullOrWhiteSpace(key) &&
             !key.Equals("d", StringComparison.OrdinalIgnoreCase) &&
-            key.IndexOfAny(new[] { ';', '=' }) == -1;
+            key.IndexOfAny(new[] { ';', ',', '=' }) == -1;
     }
 
     public static string GetValue(string password, string key)
@@ -14,7 +14,7 @@ internal static class MergedMiningPasswordParser
         if(string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(key))
             return null;
 
-        foreach(var part in password.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach(var part in password.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var separator = part.IndexOf('=');
             if(separator <= 0)

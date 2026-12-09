@@ -1534,6 +1534,12 @@ public partial class PoolConfig
 
     public bool Enabled { get; set; }
 
+    /// <summary>
+    /// This Bitcoin-family pool exists only for merged-mining payout accounting.
+    /// It starts no independent Stratum job manager or listener.
+    /// </summary>
+    public bool AuxiliaryOnly { get; set; }
+
     [Required]
     public Dictionary<int, PoolEndpoint> Ports { get; set; }
 

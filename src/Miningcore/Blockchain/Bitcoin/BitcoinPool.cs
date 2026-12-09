@@ -978,6 +978,12 @@ public class BitcoinPool : PoolBase
 
     protected override async Task SetupJobManager(CancellationToken ct)
     {
+        if(poolConfig.AuxiliaryOnly)
+        {
+            logger.Info(() => "Auxiliary-only pool: standalone job manager disabled");
+            return;
+        }
+
         manager = ctx.Resolve<BitcoinJobManager>(
             new TypedParameter(typeof(IExtraNonceProvider), new BitcoinExtraNonceProvider(poolConfig.Id, clusterConfig.InstanceId)));
 
@@ -1014,7 +1020,9 @@ public class BitcoinPool : PoolBase
     {
         await base.InitStatsAsync(ct);
 
-        blockchainStats = manager.BlockchainStats;
+        blockchainStats = poolConfig.AuxiliaryOnly
+            ? new BlockchainStats { NetworkType = "Auxiliary", RewardType = "POW" }
+            : manager.BlockchainStats;
     }
 
     protected override WorkerContextBase CreateWorkerContext()

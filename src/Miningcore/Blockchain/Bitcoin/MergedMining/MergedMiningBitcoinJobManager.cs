@@ -126,7 +126,9 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             logger.Warn(() => $"Auxiliary pool '{auxiliaryPoolConfig.Id}' has {auxiliaryPoolConfig.Daemons.Length} daemon endpoints; merged mining uses only the first endpoint");
 
         if(!mergedMiningConfig.RequireAuxAddress)
-            logger.Warn(() => "Merged mining allows workers without a DOGE address; their auxiliary candidates will not be submitted because no SOLO beneficiary can be attributed");
+            logger.Warn(() => mergedMiningConfig.LegacyGetAuxBlock
+                ? "Workers without an IXC password address are credited to the IXCoin pool treasury"
+                : "Merged mining allows workers without an auxiliary payout address");
 
         // Parent ZMQ and Bitcoin Template Stream notifications do not report auxiliary-chain
         // tip changes. Polling guarantees that a fresh Dogecoin template is broadcast independently.
@@ -159,6 +161,9 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 : null;
             if(freshTemplate != null)
             {
+                if(mergedMiningConfig.LegacyGetAuxBlock && freshTemplate.ChainId != 3)
+                    throw new PoolStartupException($"IXCoin auxiliary RPC returned chain ID {freshTemplate.ChainId}; expected mainnet chain ID 3", poolConfig.Id);
+
                 CacheStartupAuxiliaryTemplate(freshTemplate);
                 // A parseable daemon response is not yet a usable mining template.
                 // Keep availability false until UpdateJob successfully constructs and
@@ -199,8 +204,12 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             callerCancellation.TrySetResult(true));
         var stopwatch = Stopwatch.StartNew();
 
+        var method = mergedMiningConfig.LegacyGetAuxBlock ? "getauxblock" : CreateAuxBlock;
+        var parameters = mergedMiningConfig.LegacyGetAuxBlock
+            ? Array.Empty<object>()
+            : new object[] { auxiliaryPoolConfig.Address };
         var rpcTask = auxiliaryRpc.ExecuteAsync<AuxBlockTemplate>(logger,
-            CreateAuxBlock, requestCts.Token, new[] { auxiliaryPoolConfig.Address });
+            method, requestCts.Token, parameters);
         var callerCancellationTask = callerCancellation.Task;
         var deadlineTask = Task.Delay(timeout, deadlineCts.Token);
 
@@ -1189,14 +1198,17 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         var template = result.AuxiliaryBlockTemplate;
         logger.Info(() => $"Submitting auxiliary block {template.Height} [{template.Hash}]");
 
-        var submitResponse = await auxiliaryRpc.ExecuteAsync<JToken>(logger, SubmitAuxBlock, ct,
+        var submitMethod = mergedMiningConfig.LegacyGetAuxBlock ? "getauxblock" : SubmitAuxBlock;
+        var submitResponse = await auxiliaryRpc.ExecuteAsync<JToken>(logger, submitMethod, ct,
             new object[] { template.Hash, result.AuxPowHex });
 
         var submissionResult = ClassifyAuxiliarySubmissionResponse(submitResponse);
-        var accepted = false;
+        var accepted = mergedMiningConfig.LegacyGetAuxBlock &&
+            submissionResult == AuxiliarySubmissionResult.Accepted;
         var uncertain = false;
 
-        if(RequiresAuxiliaryProofLookup(submissionResult))
+        if(RequiresAuxiliaryProofLookup(submissionResult) &&
+           (!mergedMiningConfig.LegacyGetAuxBlock || submissionResult == AuxiliarySubmissionResult.Ambiguous))
         {
             var lookupResult = await GetAuxiliaryBlockLookupResultAsync(template.Hash,
                 result.ParentHeaderHex, ct);

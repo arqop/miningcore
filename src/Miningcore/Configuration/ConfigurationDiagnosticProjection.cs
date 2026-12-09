@@ -76,7 +76,7 @@ internal static class ConfigurationDiagnosticProjection
             [typeof(ShareRelayConfig)] = Fields<ShareRelayConfig>(nameof(ShareRelayConfig.Connect)),
             [typeof(ShareRelayEndpointConfig)] = Fields<ShareRelayEndpointConfig>(),
             [typeof(PoolConfig)] = Fields<PoolConfig>(
-                nameof(PoolConfig.Enabled), nameof(PoolConfig.Ports), nameof(PoolConfig.Daemons),
+                nameof(PoolConfig.Enabled), nameof(PoolConfig.AuxiliaryOnly), nameof(PoolConfig.Ports), nameof(PoolConfig.Daemons),
                 nameof(PoolConfig.PaymentProcessing), nameof(PoolConfig.Banning), nameof(PoolConfig.RewardRecipients),
                 nameof(PoolConfig.ConnectionAdmission),
                 nameof(PoolConfig.ClientConnectionTimeout), nameof(PoolConfig.JobRebroadcastTimeout),

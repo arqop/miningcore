@@ -23,10 +23,16 @@ public class MergedMiningConfig
 
     /// <summary>
     /// Require every authorised worker to provide a valid auxiliary payout address.
-    /// When disabled, workers without an auxiliary address still mine the parent chain,
-    /// but auxiliary block candidates are not submitted because they cannot be credited.
+    /// IXCoin's legacy wallet-backed AuxPoW mode can instead attribute missing addresses
+    /// to the auxiliary pool's treasury address.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
+
+    /// <summary>
+    /// Use IXCoin's legacy wallet-backed getauxblock RPC for template creation
+    /// and block submission instead of createauxblock/submitauxblock.
+    /// </summary>
+    public bool LegacyGetAuxBlock { get; set; }
 
     /// <summary>
     /// Timeout in milliseconds for recurring auxiliary template refreshes after startup.
