@@ -14,6 +14,8 @@ wallet balances or recovery files.
 | --- | --- |
 | Pause wallet batches across a PostgreSQL database | [Emergency wallet stop](emergency-wallet-stop.md) |
 | Install, upgrade or roll back a release | [Release installation](releases.md) |
+| Prepare v0.4.0-rc.3 or upgrade from RC.2 or earlier | [RC.3 operator checklist](upgrade-v0.4.0-rc.3.md) |
+| Prepare v0.4.0-rc.2 or upgrade from RC.1/stable | [RC.2 operator checklist](upgrade-v0.4.0-rc.2.md) |
 | Prepare v0.4.0-rc.1 or upgrade an existing v0.3.0 pool | [RC.1 upgrade and commissioning](upgrade-v0.4.0-rc.1.md) |
 | Check Linux CPU requirements or investigate native SIGILL | [Native CPU portability](native-cpu-portability.md) |
 | Order a local PostgreSQL service safely with Miningcore under systemd | [systemd PostgreSQL ordering](systemd-postgresql-ordering.md) |
@@ -25,6 +27,7 @@ wallet balances or recovery files.
 | Operate and monitor a production service | [Operator handbook](operations.md) |
 | Diagnose startup, mining, payout or storage problems | [Troubleshooting](troubleshooting.md) |
 | Set up, back up, migrate or recover PostgreSQL | [Database and recovery](database.md) |
+| Check public-schema privileges before enabling restricted logins | [Operator schema preflight](operator-schema-privileges.md) |
 | Authenticate PostgreSQL TLS and migrate legacy flags | [PostgreSQL TLS policy](postgres-tls.md) |
 | Verify daemon HTTPS/WSS certificates and provision private CA trust | [Daemon RPC TLS](rpc-tls.md) |
 | Protect and rotate a Warthog payout wallet key after possible exposure | [Warthog wallet key security](warthog-wallet-key-security.md) |

@@ -52,11 +52,13 @@ documented migration order.
 
 Use the schema files from the **release you actually selected**. The install
 examples deliberately default to published stable v0.3.0; they do not silently
-install RC.1. Select RC.1 explicitly only when its verified assets are available,
-or use an immutable RC.1 source checkout.
+install a candidate. Select RC.3 explicitly only when its verified assets are available,
+or use an immutable RC.3 source checkout.
 
 | Database state | Correct path |
 | --- | --- |
+| RC.3 (fresh or existing) | Select the [RC.3 database path](upgrade-v0.4.0-rc.3.md#pick-the-right-database-path). A commissioned RC.2 database needs no new migration; restricted-role checks are separate. |
+| RC.2 (fresh or existing) | Follow the [RC.2 database checklist](upgrade-v0.4.0-rc.2.md#database-preparation). Wallet control requires a separate administrator step, even after a fresh schema import. |
 | New, empty database for RC.1 | Import that RC.1 release's `createdb.sql` once. It already includes the shared accounting/PPS arithmetic structures, direct-SOLO/payout/recovery structures and Pearl schema present in that release. Do not then replay the upgrade migrations. |
 | Existing v0.3.0 or older database | Never rerun `createdb.sql`. Back up and follow the [release-specific migration matrix](upgrade-v0.4.0-rc.1.md#database-migration-matrix); apply only the required upgrade scripts. Unchanged, prepared BTC SOLO or LTC/DOGE SOLO/SOLO needs no new SQL solely for RC.1. |
 
@@ -207,6 +209,11 @@ v0.3.0 accounting schema, or merely because an already prepared SOLO service is 
 
 The cumulative example below deliberately targets v0.4.0-rc.1, unlike the stable
 installation defaults. Use it only after the candidate's assets are published.
+For RC.2, replace the version assignment in that example with
+`export MININGCORE_VERSION=v0.4.0-rc.2` and use the verified RC.2 archive:
+its three prerequisite SQL scripts are unchanged. This manual sequence has no
+version guard and is not a complete RC.2 cutover; continue with the
+[RC.2 database steps](upgrade-v0.4.0-rc.2.md#database-preparation).
 For a v0.2.x-to-v0.3.0 stable upgrade, follow the [v0.3.0 prerequisites](releases.md#v030-highlights)
 and use SQL from the verified v0.3.0 archive, not this RC directory. The RC
 accounting migration contains newer schema changes absent from v0.3.0.
@@ -881,16 +888,24 @@ its successor has a different OID and audit schema.
 This example uses database `miningcore`, ownership schema `public`, application login `miningcore`
 and a new database login `miningcore_recovery`. Substitute your deployment's names throughout.
 Keep payout managers stopped while changing permissions. As the separate database administrator,
-create the restricted login once, set its password interactively (never on the command line), and
-configure the destination's normal SCRAM/TLS authentication policy for it:
+stage a new role **without LOGIN**. Configure authentication separately (for SCRAM use
+psql's interactive password prompt, never a password on the command line):
 
 ```sql
-CREATE ROLE miningcore_recovery LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE miningcore_recovery NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 \password miningcore_recovery
 ALTER ROLE miningcore_recovery IN DATABASE miningcore SET search_path TO public;
 ```
 
-In `psql -X -v ON_ERROR_STOP=1 -d miningcore`, apply these grants after the audit migration.
+After the audit migration, follow the [restricted-role schema preflight](operator-schema-privileges.md).
+From the verified source/archive root, put the next grants block, then
+`ALTER ROLE miningcore_recovery LOGIN;`, then the entire acceptance block below in **one**
+reviewed file. Run it non-interactively with `psql -X -1 -v ON_ERROR_STOP=1 -d miningcore -v expected_database=miningcore -v operator_sql_dir=/opt/miningcore/scripts/ops -f provision.sql`.
+Set the expected database from inventory, not the connection itself. Use the absolute directory
+containing both verified operator SQL files, readable by the OS account that actually runs psql.
+Do not paste the blocks separately into an autocommitting session. For an existing login,
+omit creation/password and LOGIN, but keep the transactional NOINHERIT step: older
+instructions defaulted to INHERIT. Review memberships first; NOINHERIT does not remove them.
 Repeat for each ownership schema, using a separate recovery login/search path where appropriate.
 The audit schema is derived from the current ownership table, so do not copy an OID from another
 database or an earlier restore. `SELECT, UPDATE` on ownership also permits its `ROW EXCLUSIVE`
@@ -899,6 +914,13 @@ lock; `SELECT` on payment history permits its `ACCESS SHARE` lock. No direct aud
 <!-- BEGIN DEDICATED RECOVERY GRANTS -->
 ```sql
 \set ON_ERROR_STOP on
+\set restricted_role miningcore_recovery
+SAVEPOINT mc_provision;
+RELEASE SAVEPOINT mc_provision;
+SET LOCAL search_path = pg_catalog, pg_temp;
+\set preflight :operator_sql_dir '/check-public-schema-create.sql'
+\i :preflight
+ALTER ROLE miningcore_recovery NOINHERIT;
 GRANT CONNECT ON DATABASE miningcore TO miningcore_recovery;
 GRANT USAGE ON SCHEMA public TO miningcore_recovery;
 GRANT SELECT, UPDATE ON public.payout_manager_ownership TO miningcore_recovery;
@@ -911,8 +933,9 @@ GRANT EXECUTE ON FUNCTION :"audit_schema".record_payout_recovery(uuid,uuid,bigin
 ```
 <!-- END DEDICATED RECOVERY GRANTS -->
 
-Save the following read-only acceptance check in your deployment automation and run it with
-`psql -X -v ON_ERROR_STOP=1 -d miningcore -f recovery-permissions-check.sql` **after every migration
+Repeat the public-schema preflight as well as the following read-only acceptance check
+after each migration or restore. Save the acceptance check in your deployment automation and run it with
+`psql -X -1 -v ON_ERROR_STOP=1 -d miningcore -v expected_database=miningcore -v operator_sql_dir=/opt/miningcore/scripts/ops -c 'SET TRANSACTION READ ONLY' -f recovery-permissions-check.sql` **after every migration
 or restore and after reapplying the grants above**. A nonzero exit must block service activation.
 It checks effective privileges, including PUBLIC/inherited grants, and rejects application membership
 in any role with append access even if that membership is not inherited. Remove unintended role/grant paths
@@ -927,6 +950,9 @@ possible privilege on unrelated database objects.
 <!-- BEGIN DEDICATED RECOVERY CHECK -->
 ```sql
 \set ON_ERROR_STOP on
+\set restricted_role miningcore_recovery
+\set login_check :operator_sql_dir '/check-financial-login.sql'
+\i :login_check
 SELECT 'miningcore_audit_' || 'public.payout_manager_ownership'::regclass::oid::text AS audit_schema \gset
 SELECT format('%I.record_payout_recovery(uuid,uuid,bigint,text,integer,timestamptz,timestamptz,text,integer,text)', :'audit_schema') AS append_function \gset
 SELECT NOT has_function_privilege('miningcore', :'append_function', 'EXECUTE')
@@ -941,9 +967,14 @@ SELECT NOT has_function_privilege('miningcore', :'append_function', 'EXECUTE')
    AND has_table_privilege('miningcore_recovery', format('%I.payout_manager_recovery_events', :'audit_schema'), 'SELECT')
    AND NOT has_table_privilege('miningcore_recovery', format('%I.payout_manager_recovery_events', :'audit_schema'), 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    AND NOT has_any_column_privilege('miningcore_recovery', format('%I.payout_manager_recovery_events', :'audit_schema'), 'INSERT,UPDATE,REFERENCES')
+   AND CASE WHEN current_setting('server_version_num')::integer >= 170000 THEN NOT (
+       has_table_privilege('miningcore_recovery', 'public.payout_manager_ownership', 'MAINTAIN') OR
+       has_table_privilege('miningcore_recovery', 'public.payment_batches', 'MAINTAIN') OR
+       has_table_privilege('miningcore_recovery', format('%I.payout_manager_recovery_events', :'audit_schema'), 'MAINTAIN'))
+       ELSE true END
    AND NOT has_schema_privilege('miningcore_recovery', :'audit_schema', 'CREATE')
    AND EXISTS (SELECT FROM pg_roles WHERE rolname='miningcore_recovery' AND rolcanlogin
-       AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))
+       AND NOT (rolinherit OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls))
    AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname <> 'miningcore_recovery'
        AND pg_has_role('miningcore_recovery', r.oid, 'MEMBER'))
    AND NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
@@ -1020,6 +1051,9 @@ Before putting the restored database into service:
    selected schema. The others safely refuse guided release until their own migration is applied.
 3. Retain all old `miningcore_audit_*` schemas for the incident/backup retention period. Their
    append functions still identify the old relation and must not be used for new recovery.
+   Reapply grants using the atomic provisioning recipes and repeat the
+   [public-schema preflight](operator-schema-privileges.md) for every dedicated recovery
+   and wallet-operator login on the restored database before activation, even on PostgreSQL 15+.
    The migration automatically revokes EXECUTE from PUBLIC and non-owner grantees (including
    delegated grants) on obsolete append functions when the schema, history table and function
    are all owned by the administrator running it. It preserves historical rows and SELECT/USAGE.
@@ -1062,7 +1096,7 @@ Only resume production after normal wallet reconciliation and startup checks suc
 
 #### Cross-cluster release acceptance
 
-Before deploying this feature in RC.2, also rehearse the restore between separately administered
+Before deploying this feature in RC.2 or later, rehearse the restore between separately administered
 PostgreSQL clusters using isolated staging systems that match the intended deployment. The automated
 lab's two disposable databases exercise logical restore within one cluster; that result does not
 verify the destination's independently managed roles, authentication, TLS or service configuration.
@@ -1451,7 +1485,7 @@ sudo journalctl -u miningcore --since '10 minutes ago' --no-pager
 
 ### Restart-only payout pause
 
-This option requires a binary containing the payout-pause fix (target: v0.4.0-rc.2).
+This option requires a binary containing the payout-pause fix (added in v0.4.0-rc.2).
 The v0.4.0-rc.1 binary does not implement it. Verify the selected binary's generated schema
 (`--generate-config-schema`) includes `ClusterPaymentProcessingConfig.properties.paused`
 before relying on it. Never roll back to an older binary with a paused configuration: an unknown

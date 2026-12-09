@@ -63,6 +63,28 @@ at `/opt/miningcore-test-lab/bin/{bitcoind,litecoind,dogecoind}`. PostgreSQL ser
 binaries must be installed under `/usr/lib/postgresql/*/bin` (or selected with
 `MININGCORE_TEST_POSTGRES_BIN`).
 
+## Restricted operator schema privileges
+
+From the repository root, as the ordinary lab user:
+
+```sh
+bash scripts/test-lab/with-postgres.sh python3 scripts/test-lab/test-operator-schema-privileges.py
+```
+
+The PostgreSQL 15–18 compatibility jobs also run this fixture with each major's
+own server and client. To reproduce one lane with Docker, run
+`bash scripts/test-lab/test-operator-schema-matrix.sh 15` (or 16, 17, 18).
+It uses pinned official PostgreSQL image digests and the host's Python 3; the test
+container has no external network, port mapping or apt installation. Refresh the
+fixture digests when qualifying new maintenance releases. The regular PPS service
+jobs continue to track their respective major tags separately.
+
+The fixture restores a legacy schema ACL into a fresh cluster and runs the documented
+provisioning batches and actual SCRAM logins. It exercises rollback, inherited and
+assumable roles, administrator-approved remediation, and the real recovery-audit and
+wallet-control functions. It needs no wallet or production credentials. See the
+[operator runbook](../../docs/operator-schema-privileges.md).
+
 ## Run the suite
 
 ### Admission and relay review verification — 18 November 2026
@@ -598,13 +620,21 @@ the audit receipt remains visible during recovery and the service console settin
 before normal startup continues.
 
 The automated restore drill uses two databases within one disposable cluster. Before production
-RC.2 deployment, also complete the [cross-cluster acceptance rehearsal](../../docs/database.md#cross-cluster-release-acceptance)
+deployment of RC.2 or later, also complete the [cross-cluster acceptance rehearsal](../../docs/database.md#cross-cluster-release-acceptance)
 between separately administered staging clusters. Record destination role/ACL, authentication and
 service checks there; a passing local drill does not establish those deployment-specific results.
 
-Before promoting the broader RC.2 release, enable the pinned Bitcoin BLAKE2b Knots regtest binary
+For the [RC.3 upgrade and soak checklist](../../docs/upgrade-v0.4.0-rc.3.md), enable the pinned Bitcoin BLAKE2b Knots regtest binary
 with `MININGCORE_TEST_BLAKE2B_BITCOIND` in addition to the three standard daemon variables. Use the
 checksum/version from `.github/workflows/dotnet.yml`, keep it in the isolated lab, and run the full
 suite through `with-postgres.sh`. This includes uncertain wallet submissions, mempool loss,
 restart/revalidation and duplicate-payment checks. Record remaining optional daemon/hardware
 skips individually; a passing PostgreSQL recovery test does not replace wallet reconciliation.
+
+The single-node Bitcoin Core/Knots wallet fixture uses loopback RPC without
+automatic peer connections, DNS seeding or fixed seeds. Disabling inbound P2P
+alone does not prevent DNS lookups during these tests: a pending resolver call
+can delay daemon shutdown and mask the restart/reorg being tested. Keep the
+bounded graceful restart; a forced kill is cleanup, not a successful restart.
+Use the pinned lab daemons; older substitutes lacking the fixed-seed switch
+are not qualified and must not be accommodated by dropping the isolation options.

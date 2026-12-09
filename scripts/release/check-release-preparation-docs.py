@@ -9,9 +9,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / 'scripts/release/fixtures/v0.4.0-rc.1-legacy-release-anchors.txt'
-DOCUMENTS = ('README.md', 'docs/releases.md', 'docs/database.md',
+RC3_ROUTES = ('README.md', 'docs/README.md', 'docs/releases.md', 'docs/database.md',
+              'docs/configuration.md', 'docs/operations.md', 'docs/troubleshooting.md', 'scripts/test-lab/README.md')
+DOCUMENTS = RC3_ROUTES + (
              'docs/upgrade-v0.4.0-rc.1.md', 'docs/bitcoin-minimum-difficulty.md',
-             'docs/pps-arithmetic-migration.md', 'docs/troubleshooting.md')
+             'docs/pps-arithmetic-migration.md',
+             'docs/upgrade-v0.4.0-rc.2.md', 'docs/upgrade-v0.4.0-rc.3.md')
 STABLE_BOUNDARY = 'The latest stable baseline remains v0.3.0 until a newer stable release is published.'
 NO_SQL = 'No new SQL solely for this upgrade when the v0.3.0 prerequisites are installed.'
 
@@ -20,22 +23,43 @@ def prose(text):
     return ' '.join(re.sub(r'^> ?', '', text, flags=re.MULTILINE).split())
 
 
-def headings(text):
-    """Read ATX and setext headings, ignoring fenced and indented examples."""
+def outside_fences(text, *, operator_prose=False):
+    """Keep Markdown lines outside examples; RC.3 gate text must also be visible."""
     fence = None
-    paragraph = []
+    comment = False
     for line in text.splitlines():
+        if operator_prose and fence is None:
+            # Contract instructions in this guide use at most three columns of
+            # indentation. Never credit a four-column or tab-indented example.
+            if not comment and line.expandtabs(4).startswith('    '):
+                yield ''
+                continue
+            visible = ''
+            while line:
+                if comment:
+                    _, end, line = line.partition('-->')
+                    comment = not end
+                else:
+                    before, start, line = line.partition('<!--')
+                    visible += before
+                    comment = bool(start)
+            line = visible
         marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
         if marker:
-            paragraph = []
             delimiter, trailing = marker.groups()
             if fence is None:
                 fence = (delimiter[0], len(delimiter))
             elif delimiter[0] == fence[0] and len(delimiter) >= fence[1] and not trailing.strip():
                 fence = None
-            continue
-        if fence is not None:
-            continue
+            yield ''
+        elif fence is None:
+            yield line
+
+
+def headings(text):
+    """Read ATX and setext headings, ignoring fenced and indented examples."""
+    paragraph = []
+    for line in outside_fences(text):
         underline = re.fullmatch(r' {0,3}(=+|-+)[ \t]*', line)
         if underline:
             if paragraph:
@@ -68,8 +92,8 @@ def validate(documents, baseline):
     expected_assignments = {
         'README.md': Counter({('MININGCORE_VERSION', 'v0.3.0'): 3}),
         'docs/releases.md': Counter({('MININGCORE_VERSION', 'v0.3.0'): 2,
-                                     ('NEXT_VERSION', 'v0.4.0-rc.1'): 1,
-                                     ('TAG', 'v0.4.0-rc.1'): 1}),
+                                     ('NEXT_VERSION', 'v0.4.0-rc.3'): 1,
+                                     ('TAG', 'v0.4.0-rc.3'): 1}),
         'docs/database.md': Counter({('MININGCORE_VERSION', 'v0.4.0-rc.1'): 1}),
     }
     for name, expected in expected_assignments.items():
@@ -81,10 +105,72 @@ def validate(documents, baseline):
         require(STABLE_BOUNDARY in prose(documents[name]), f'{name}: missing stable baseline')
 
     release = documents['docs/releases.md']
+    for name in RC3_ROUTES:
+        prefix = {'README.md': 'docs/', 'scripts/test-lab/README.md': '../../docs/'}.get(name, '')
+        route = re.escape(prefix + 'upgrade-v0.4.0-rc.3.md')
+        require(re.search(r'\]\(' + route + r'(?:#[\w-]+)?\)', documents[name]), f'{name}: missing current upgrade link')
+    guide = documents['docs/upgrade-v0.4.0-rc.3.md']
+    sections = re.split(r'^ {0,3}##[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$', '\n'.join(outside_fences(guide, operator_prose=True)), flags=re.MULTILINE)
+    names = sections[1::2]
+    require(len(names) == len(set(names)), 'Duplicate RC.3 guide section')
+    parts = dict(zip(sections[1::2], sections[2::2]))
+    matrix = parts.get('Pick the right database path', '')
+    for label, instructions in {
+        'Working RC.2 or post-RC.2 dev build with verified RC.2 schema': (
+            'No new database migration from RC.2', 'Do not rerun `createdb.sql`, replay earlier migrations or reinstall wallet control.',
+            'Preserve protocol-2 state, role identities, journals and receipts.'),
+        'Fresh database': ("Import **RC.3's** `createdb.sql` once.", 'Wallet payout managers also require separate administrator provisioning;'),
+        'RC.1, v0.3.0, older or pre-RC.2 interim build': ('upgrade-v0.4.0-rc.2.md#database-preparation',
+            'Read RC.2 artifact instructions there as referring to RC.3 files.', 'Do not use the RC.1-only activation block.'),
+    }.items():
+        rows = [line for line in matrix.splitlines() if line.startswith(f'| {label} |')]
+        require(len(rows) == 1 and all(term in rows[0] for term in instructions), f'Invalid RC.3 database route: {label}')
+    for section, clauses in {
+        'Pick the right database path': ('operator-schema-privileges.md',),
+        'Inherited RC.2 prerequisites': ('Verify both .NET and ASP.NET Core 10.0.15 or later within .NET 10',
+            'dependency-security.md#published-dependency-and-runtime-acceptance', 'persistence.postgres.enableLegacyTimestamps',
+            'true for legacy timestamp without time zone, false for timestamptz.', 'postgres-tls.md',
+            'matching random keys of at least 32 characters on both endpoints.', 'Verify native hash support on the target host'),
+        'Stage and cut over': ('Complete cross-cluster release acceptance before first production activation.',
+            '[separately administered staging-cluster procedure](database.md#cross-cluster-release-acceptance)',
+            'Stop and independently verify all database writers and payout-capable processes are stopped',
+            'Never run old and new payout owners together.', 'Deploy the same validated binary to all participating nodes while stopped.'),
+        'Soak checklist before stable': ('Start a new observation window **when RC.3 is deployed**, not when RC.2 was installed.',
+            'A receipt can commit before its wallet-control batch closes.',
+            '](emergency-wallet-stop.md#read-only-reconciliation-evidence-report)',
+            'A receipt alone is not a reason to replay a send or mark a batch reconciled.',
+            'Review at **72 hours** and again at **seven days**.', 'Restore a **post-migration backup** on a separately administered staging PostgreSQL cluster.',
+            'database.md#cross-cluster-release-acceptance', 'A same-cluster restore is not equivalent.',
+            'Run the suite with disposable PostgreSQL, BTC/LTC/DOGE and the checksum-pinned Knots regtest.',
+            'repeat against the selected merge commit before tagging.', 'confirm that stable aliases did not move.'),
+    }.items():
+        for clause in clauses:
+            require(clause in prose(parts.get(section, '')),
+                    f'RC.3 {section}: missing visible instruction: {clause} '
+                    '(check section, wording and indentation; use at most 3 leading spaces outside code and comments)')
+    candidate = documents['docs/upgrade-v0.4.0-rc.2.md']
+    for label, instructions in {
+        'New empty database': ("Import RC.2's `createdb.sql` once", 'separate administrator installation'),
+        'Existing RC.1': ('Never rerun `createdb.sql`', 'Install `add_payout_recovery_audit.sql`',
+                         'Then provision wallet control'),
+        'v0.3.0 or older': ('Apply only the required prerequisites', 'does **not** exempt'),
+        'Interim development installation': ('Preserve audit history', 'protocol-1 control use `upgrade_wallet_payout_control_v2.sql` while paused',
+                                            'never replay initial control installation', 'Verify existing protocol-2 owners and grants instead of reinstalling'),
+    }.items():
+        rows = [line for line in candidate.splitlines() if line.startswith(f'| {label} |')]
+        require(len(rows) == 1 and all(term in rows[0] for term in instructions),
+                f'RC.2 migration instructions missing or ambiguous: {label}')
+    for boundary in ('Install `add_wallet_payout_control.sql` only when the control is absent',
+                     'separate trusted administrator with the exact runtime login',
+                     'do not grant administrative or operator privileges to the service',
+                     'control starts **paused**', 'Never start old and new payout owners together',
+                     'Never apply every file in the directory in alphabetical order',
+                     'reconcile before deciding whether to restore', 'cross-cluster-release-acceptance'):
+        require(boundary in prose(candidate), f'RC.2 safety boundary missing: {boundary}')
     for level, title in headings(release):
         if re.match(r'Unreleased\b', title, re.IGNORECASE):
             require(level == '##' and re.fullmatch(
-                r'Unreleased \(after v0\.4\.0-rc\.1\): \S.*', title) is not None,
+                r'Unreleased \(after v0\.4\.0-rc\.3\): \S.*', title) is not None,
                 f'Invalid next-cycle release heading: {level} {title}')
     for fragment in ('For a stable release, put the version flip in the final release-preparation commit',
                      'so its README and packaged INSTALL.md select that same stable version.',
@@ -106,6 +192,8 @@ def validate(documents, baseline):
         require(fragment in prose(release), f'Missing safe tag-push recovery guidance: {fragment}')
     require('The cumulative example below deliberately targets v0.4.0-rc.1' in
             prose(documents['docs/database.md']), 'Database example must explain its RC-specific target')
+    require('For RC.2, replace the version assignment in that example with `export MININGCORE_VERSION=v0.4.0-rc.2`'
+            in prose(documents['docs/database.md']), 'Manual prerequisite example must explain RC.2 selection')
     require('docs/upgrade-v0.4.0-rc.1.md#container-upgrades' in documents['README.md'],
             'README container upgrade warning must link directly to the upgrade path')
 
@@ -113,7 +201,26 @@ def validate(documents, baseline):
     # both together cannot silently change an already published external link.
     expected = [line for line in baseline.splitlines() if line and not line.startswith('#')]
     require(len(expected) == 33 and len(set(expected)) == 33, 'Invalid frozen historical-anchor baseline')
-    actual = re.findall(r'^<a id="(unreleased[^"]*)"></a>$', release, re.MULTILINE)
+    rc2_aliases = {
+        'unreleased-after-v040-rc1-guided-payout-recovery-and-timestamp-setup': 'guided payout recovery and timestamp setup',
+        'upcoming-v040-rc2': 'runtime and compatibility',
+        'emergency-wallet-control-protocol-2': 'emergency wallet control protocol 2',
+        'rc2-payout-pause-deployment-and-rollback-warning': 'payout pause deployment and rollback warning',
+    }
+    for alias, heading in rc2_aliases.items():
+        require(release.count(f'<a id="{alias}"></a>') == 1 and
+                f'<a id="{alias}"></a>\n\n## v0.4.0-rc.2: {heading}\n' in release,
+                f'Incorrect historical RC.2 anchor: {alias}')
+    rc3_aliases = set()
+    for heading in ('Restricted PostgreSQL operator provisioning', 'Stratum idle-worker diagnostics',
+                    'Stratum peer shutdown'):
+        alias = 'unreleased-after-v040-rc2-' + heading.lower().replace(' ', '-')
+        rc3_aliases.add(alias)
+        require(release.count(f'<a id="{alias}"></a>') == 1 and
+                f'<a id="{alias}"></a>\n\n## v0.4.0-rc.3: {heading}\n' in release,
+                f'Incorrect historical RC.3 anchor: {alias}')
+    actual = [alias for alias in re.findall(r'^<a id="(unreleased[^"]*)"></a>$', release, re.MULTILINE)
+              if alias not in rc2_aliases and alias not in rc3_aliases]
     require(Counter(actual) == Counter(expected), 'Historical release anchors differ from the frozen baseline')
     pairs = re.findall(r'^<a id="(unreleased[^"]*)"></a>\n\n## v0\.4\.0-rc\.1: (.+)$',
                        release, re.MULTILINE)
