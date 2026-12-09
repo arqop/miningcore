@@ -28,8 +28,37 @@ internal static class MergedMiningPayoutPolicy
             throw new PoolStartupException($"Merged-mining secondary auxiliary pool '{auxiliary.Id}' must use {merged.SecondaryAuxiliarySymbol}", parent.Id);
         if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
             throw new PoolStartupException($"Merged-mining secondary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
-        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.SecondaryAddressParameter))
-            throw new PoolStartupException("mergedMining.secondaryAddressParameter is invalid", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.SecondaryAddressParameter) ||
+           merged.SecondaryAddressParameter.Equals(merged.AddressParameter, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException("mergedMining.secondaryAddressParameter is invalid or duplicates another payout parameter", parent.Id);
+        return auxiliary;
+    }
+
+    internal static PoolConfig ValidateTertiary(PoolConfig parent, ClusterConfig cluster)
+    {
+        var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
+        if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.TertiaryAuxPoolId))
+            return null;
+        if(!merged.LegacyGetAuxBlock)
+            throw new PoolStartupException("Tertiary AuxPoW children currently require the legacy getauxblock RPC mode", parent.Id);
+        if(merged.TertiaryAuxiliaryChainId == merged.AuxiliaryChainId ||
+           merged.TertiaryAuxiliaryChainId == merged.SecondaryAuxiliaryChainId)
+            throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
+        var auxiliary = cluster.Pools.FirstOrDefault(pool =>
+            string.Equals(pool.Id, merged.TertiaryAuxPoolId, StringComparison.OrdinalIgnoreCase));
+        if(auxiliary == null || !auxiliary.Enabled || !auxiliary.AuxiliaryOnly ||
+           auxiliary.EnableInternalStratum == true)
+            throw new PoolStartupException($"Merged-mining tertiary auxiliary pool '{merged.TertiaryAuxPoolId}' must exist, be enabled, and have no standalone Stratum listener", parent.Id);
+        EnsurePaymentProcessing(auxiliary, "tertiary auxiliary");
+        if(auxiliary.Template is not BitcoinTemplate coin ||
+           !string.Equals(coin.Symbol, merged.TertiaryAuxiliarySymbol, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException($"Merged-mining tertiary auxiliary pool '{auxiliary.Id}' must use {merged.TertiaryAuxiliarySymbol}", parent.Id);
+        if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
+            throw new PoolStartupException($"Merged-mining tertiary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.TertiaryAddressParameter) ||
+           merged.TertiaryAddressParameter.Equals(merged.AddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.TertiaryAddressParameter.Equals(merged.SecondaryAddressParameter, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException("mergedMining.tertiaryAddressParameter is invalid or duplicates another payout parameter", parent.Id);
         return auxiliary;
     }
 

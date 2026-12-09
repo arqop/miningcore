@@ -395,6 +395,24 @@
         "explorerAccountLink": "https://chainz.cryptoid.info/ixc/address.dws?{0}.htm"
     },
 
+    "unobtanium": {
+        "name": "Unobtanium",
+        "canonicalName": "Unobtanium",
+        "symbol": "UNO",
+        "family": "bitcoin",
+        "requiresLegacyDaemon": true,
+        "coinbaseMinConfimations": 100,
+        "coinbaseHasher": { "hash": "sha256d" },
+        "headerHasher": { "hash": "sha256d" },
+        "blockHasher": {
+            "hash": "reverse",
+            "args": [ { "hash": "sha256d" } ]
+        },
+        "explorerBlockLink": "https://chainz.cryptoid.info/uno/block.dws?$height$.htm",
+        "explorerTxLink": "https://chainz.cryptoid.info/uno/tx.dws?{0}.htm",
+        "explorerAccountLink": "https://chainz.cryptoid.info/uno/address.dws?{0}.htm"
+    },
+
     "bitcoin-blake2b": {
         "name": "Bitcoin BLAKE2b",
         "canonicalName": "Bitcoin-BLAKE2b",
