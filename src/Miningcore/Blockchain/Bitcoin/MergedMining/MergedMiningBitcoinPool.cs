@@ -33,6 +33,7 @@ public class MergedMiningBitcoinPool : BitcoinPool
     }
 
     private MergedMiningConfig mergedMiningConfig;
+    private PoolConfig auxiliaryPoolConfig;
 
     private bool MergedMiningEnabled => mergedMiningConfig?.Enabled == true;
 
@@ -55,6 +56,7 @@ public class MergedMiningBitcoinPool : BitcoinPool
     public override void Configure(PoolConfig pc, ClusterConfig cc)
     {
         mergedMiningConfig = MergedMiningConfigLoader.GetNormalizedConfig(pc);
+        auxiliaryPoolConfig = MergedMiningPayoutPolicy.Validate(pc, cc, requireAssignedTemplates: false);
         base.Configure(pc, cc);
     }
 
@@ -81,10 +83,19 @@ public class MergedMiningBitcoinPool : BitcoinPool
         var auxiliaryAddress = MergedMiningPasswordParser.GetValue(password,
             mergedMiningConfig.AddressParameter);
 
-        if(string.IsNullOrWhiteSpace(auxiliaryAddress) && mergedMiningConfig.RequireAuxAddress)
+        if(string.IsNullOrWhiteSpace(auxiliaryAddress))
         {
-            PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
-            return false;
+            if(mergedMiningConfig.RequireAuxAddress)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
+                return false;
+            }
+
+            // IXCoin's legacy getauxblock pays its daemon wallet. Attribute an
+            // omitted child address to the pool treasury so this share's IXC
+            // allocation remains pool-owned instead of being redistributed.
+            if(mergedMiningConfig.LegacyGetAuxBlock)
+                auxiliaryAddress = auxiliaryPoolConfig.Address;
         }
 
         if(!string.IsNullOrWhiteSpace(auxiliaryAddress))
