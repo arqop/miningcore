@@ -1062,7 +1062,7 @@ public class BitcoinPool : PoolBase
                     if(double.IsFinite(miningInfo.Difficulty) && miningInfo.Difficulty > 0)
                         blockchainStats.NetworkDifficulty = miningInfo.Difficulty;
                     if(miningInfo.Blocks > 0)
-                        blockchainStats.BlockHeight = miningInfo.Blocks;
+                        blockchainStats.BlockHeight = (ulong) miningInfo.Blocks;
                 }
             }
 
