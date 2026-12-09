@@ -20,6 +20,10 @@ internal static class MergedMiningConfigLoader
             ? "doge"
             : result.AddressParameter.Trim();
 
+        result.SecondaryAddressParameter = string.IsNullOrWhiteSpace(result.SecondaryAddressParameter)
+            ? "trc"
+            : result.SecondaryAddressParameter.Trim();
+
         if(result.AuxiliaryTemplatePollTimeoutMs <= 0)
             result.AuxiliaryTemplatePollTimeoutMs = 500;
 

@@ -21,6 +21,12 @@ public class MergedMiningConfig
     /// <summary>Optional expected chain ID returned by legacy getauxblock.</summary>
     public int? AuxiliaryChainId { get; set; } = 3;
 
+    /// <summary>Optional second AuxPoW child included in the same parent job.</summary>
+    public string SecondaryAuxPoolId { get; set; }
+    public string SecondaryAddressParameter { get; set; } = "trc";
+    public string SecondaryAuxiliarySymbol { get; set; } = "TRC";
+    public int? SecondaryAuxiliaryChainId { get; set; } = 50;
+
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
     /// Example: d=65536;doge=DOGE_ADDRESS

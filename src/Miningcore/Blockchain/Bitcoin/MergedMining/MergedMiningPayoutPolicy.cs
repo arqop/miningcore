@@ -7,6 +7,32 @@ namespace Miningcore.Blockchain.Bitcoin.MergedMining;
 /// <summary>One configuration contract for deployment preflight and job-manager startup.</summary>
 internal static class MergedMiningPayoutPolicy
 {
+    internal static PoolConfig ValidateSecondary(PoolConfig parent, ClusterConfig cluster)
+    {
+        var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
+        if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.SecondaryAuxPoolId))
+            return null;
+        if(!merged.LegacyGetAuxBlock)
+            throw new PoolStartupException("Secondary AuxPoW children currently require the legacy getauxblock RPC mode", parent.Id);
+        if(merged.AuxiliaryChainId == merged.SecondaryAuxiliaryChainId)
+            throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
+
+        var auxiliary = cluster.Pools.FirstOrDefault(pool =>
+            string.Equals(pool.Id, merged.SecondaryAuxPoolId, StringComparison.OrdinalIgnoreCase));
+        if(auxiliary == null || !auxiliary.Enabled || !auxiliary.AuxiliaryOnly ||
+           auxiliary.EnableInternalStratum == true)
+            throw new PoolStartupException($"Merged-mining secondary auxiliary pool '{merged.SecondaryAuxPoolId}' must exist, be enabled, and have no standalone Stratum listener", parent.Id);
+        EnsurePaymentProcessing(auxiliary, "secondary auxiliary");
+        if(auxiliary.Template is not BitcoinTemplate coin ||
+           !string.Equals(coin.Symbol, merged.SecondaryAuxiliarySymbol, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException($"Merged-mining secondary auxiliary pool '{auxiliary.Id}' must use {merged.SecondaryAuxiliarySymbol}", parent.Id);
+        if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
+            throw new PoolStartupException($"Merged-mining secondary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.SecondaryAddressParameter))
+            throw new PoolStartupException("mergedMining.secondaryAddressParameter is invalid", parent.Id);
+        return auxiliary;
+    }
+
     internal static PoolConfig Validate(PoolConfig parent, ClusterConfig cluster,
         bool requireAssignedTemplates)
     {
