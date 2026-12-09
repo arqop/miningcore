@@ -30,6 +30,11 @@ public class MergedMiningConfig
     public string TertiaryAddressParameter { get; set; } = "uno";
     public string TertiaryAuxiliarySymbol { get; set; } = "UNO";
     public int? TertiaryAuxiliaryChainId { get; set; } = 117;
+    public string QuaternaryAuxPoolId { get; set; }
+    public string QuaternaryAddressParameter { get; set; } = "nmc";
+    public string QuaternaryAuxiliarySymbol { get; set; } = "NMC";
+    public int? QuaternaryAuxiliaryChainId { get; set; } = 1;
+    public bool QuaternaryLegacyGetAuxBlock { get; set; }
 
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
