@@ -127,7 +127,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
         if(!mergedMiningConfig.RequireAuxAddress)
             logger.Warn(() => mergedMiningConfig.LegacyGetAuxBlock
-                ? "Workers without an IXC password address are credited to the IXCoin pool treasury"
+                ? $"Workers without an {mergedMiningConfig.AddressParameter} password address are credited to the {auxiliaryCoin.Name} pool treasury"
                 : "Merged mining allows workers without an auxiliary payout address");
 
         // Parent ZMQ and Bitcoin Template Stream notifications do not report auxiliary-chain
@@ -161,8 +161,8 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 : null;
             if(freshTemplate != null)
             {
-                if(mergedMiningConfig.LegacyGetAuxBlock && freshTemplate.ChainId != 3)
-                    throw new PoolStartupException($"IXCoin auxiliary RPC returned chain ID {freshTemplate.ChainId}; expected mainnet chain ID 3", poolConfig.Id);
+                if(mergedMiningConfig.LegacyGetAuxBlock && mergedMiningConfig.AuxiliaryChainId is int expectedChainId && freshTemplate.ChainId != expectedChainId)
+                    throw new PoolStartupException($"{auxiliaryCoin.Name} auxiliary RPC returned chain ID {freshTemplate.ChainId}; expected {expectedChainId}", poolConfig.Id);
 
                 CacheStartupAuxiliaryTemplate(freshTemplate);
                 // A parseable daemon response is not yet a usable mining template.

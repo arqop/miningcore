@@ -15,6 +15,12 @@ public class MergedMiningConfig
     /// </summary>
     public string AuxPoolId { get; set; }
 
+    /// <summary>Expected auxiliary coin symbol for daemon/template preflight.</summary>
+    public string AuxiliarySymbol { get; set; } = "IXC";
+
+    /// <summary>Optional expected chain ID returned by legacy getauxblock.</summary>
+    public int? AuxiliaryChainId { get; set; } = 3;
+
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
     /// Example: d=65536;doge=DOGE_ADDRESS
@@ -23,13 +29,13 @@ public class MergedMiningConfig
 
     /// <summary>
     /// Require every authorised worker to provide a valid auxiliary payout address.
-    /// IXCoin's legacy wallet-backed AuxPoW mode can instead attribute missing addresses
-    /// to the auxiliary pool's treasury address.
+    /// Legacy wallet-backed AuxPoW mode can instead attribute missing addresses to the
+    /// auxiliary pool's treasury address.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
 
     /// <summary>
-    /// Use IXCoin's legacy wallet-backed getauxblock RPC for template creation
+    /// Use the legacy wallet-backed getauxblock RPC for template creation
     /// and block submission instead of createauxblock/submitauxblock.
     /// </summary>
     public bool LegacyGetAuxBlock { get; set; }

@@ -91,9 +91,9 @@ public class MergedMiningBitcoinPool : BitcoinPool
                 return false;
             }
 
-            // IXCoin's legacy getauxblock pays its daemon wallet. Attribute an
-            // omitted child address to the pool treasury so this share's IXC
-            // allocation remains pool-owned instead of being redistributed.
+            // Legacy getauxblock chains use the daemon wallet for block rewards.
+            // Attribute an omitted child address to the pool treasury so shares
+            // remain pool-owned instead of being redistributed.
             if(mergedMiningConfig.LegacyGetAuxBlock)
                 auxiliaryAddress = auxiliaryPoolConfig.Address;
         }
