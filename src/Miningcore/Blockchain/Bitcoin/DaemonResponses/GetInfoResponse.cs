@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 namespace Miningcore.Blockchain.Bitcoin.DaemonResponses;
 
 public class DaemonInfo
@@ -9,5 +10,5 @@ public class DaemonInfo
     public ulong Blocks { get; set; }
     public bool Testnet { get; set; }
     public int Connections { get; set; }
-    public double Difficulty { get; set; }
+    public JToken Difficulty { get; set; }
 }
