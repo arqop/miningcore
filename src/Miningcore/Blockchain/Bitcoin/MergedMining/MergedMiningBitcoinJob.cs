@@ -23,6 +23,9 @@ public class MergedMiningShareResult
     public string SecondaryAuxPowHex { get; init; }
     public AuxBlockTemplate SecondaryAuxiliaryBlockTemplate { get; init; }
     public double SecondaryAuxiliaryDifficulty { get; init; }
+    public string TertiaryAuxPowHex { get; init; }
+    public AuxBlockTemplate TertiaryAuxiliaryBlockTemplate { get; init; }
+    public double TertiaryAuxiliaryDifficulty { get; init; }
 }
 
 public class MergedMiningBitcoinJob : BitcoinJob
@@ -31,12 +34,16 @@ public class MergedMiningBitcoinJob : BitcoinJob
     private uint256 secondaryAuxiliaryTargetValue;
     private int auxiliaryChainId;
     private int secondaryAuxiliaryChainId;
+    private uint256 tertiaryAuxiliaryTargetValue;
+    private int tertiaryAuxiliaryChainId;
     private BitcoinTemplate.BitcoinNetworkParams mergedNetworkParams;
 
     public AuxBlockTemplate AuxiliaryBlockTemplate { get; protected set; }
     public double AuxiliaryDifficulty { get; private set; }
     public AuxBlockTemplate SecondaryAuxiliaryBlockTemplate { get; protected set; }
     public double SecondaryAuxiliaryDifficulty { get; private set; }
+    public AuxBlockTemplate TertiaryAuxiliaryBlockTemplate { get; protected set; }
+    public double TertiaryAuxiliaryDifficulty { get; private set; }
 
     public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
         string jobId, PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig,
@@ -53,14 +60,27 @@ public class MergedMiningBitcoinJob : BitcoinJob
         int secondaryAuxiliaryChainId, string jobId,
         PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig, ClusterConfig cc, IMasterClock clock,
         IDestination poolAddressDestination, Network network, bool isPoS, double shareMultiplier,
+        IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher) =>
+        InitMerged(blockTemplate, auxiliaryBlockTemplate, secondaryAuxiliaryBlockTemplate,
+            null, auxiliaryChainId, secondaryAuxiliaryChainId, 117, jobId, pc, extraPoolConfig,
+            cc, clock, poolAddressDestination, network, isPoS, shareMultiplier,
+            coinbaseHasher, headerHasher, blockHasher);
+
+    public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
+        AuxBlockTemplate secondaryAuxiliaryBlockTemplate, AuxBlockTemplate tertiaryAuxiliaryBlockTemplate,
+        int auxiliaryChainId, int secondaryAuxiliaryChainId, int tertiaryAuxiliaryChainId, string jobId,
+        PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig, ClusterConfig cc, IMasterClock clock,
+        IDestination poolAddressDestination, Network network, bool isPoS, double shareMultiplier,
         IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher)
     {
         ArgumentNullException.ThrowIfNull(auxiliaryBlockTemplate);
 
         AuxiliaryBlockTemplate = auxiliaryBlockTemplate;
         SecondaryAuxiliaryBlockTemplate = secondaryAuxiliaryBlockTemplate;
+        TertiaryAuxiliaryBlockTemplate = tertiaryAuxiliaryBlockTemplate;
         this.auxiliaryChainId = auxiliaryChainId;
         this.secondaryAuxiliaryChainId = secondaryAuxiliaryChainId;
+        this.tertiaryAuxiliaryChainId = tertiaryAuxiliaryChainId;
 
         var auxiliaryTarget = new Target(auxiliaryBlockTemplate.Bits.HexToByteArray());
         auxiliaryTargetValue = auxiliaryTarget.ToUInt256();
@@ -70,6 +90,12 @@ public class MergedMiningBitcoinJob : BitcoinJob
             var secondaryTarget = new Target(secondaryAuxiliaryBlockTemplate.Bits.HexToByteArray());
             secondaryAuxiliaryTargetValue = secondaryTarget.ToUInt256();
             SecondaryAuxiliaryDifficulty = secondaryTarget.Difficulty;
+        }
+        if(tertiaryAuxiliaryBlockTemplate != null)
+        {
+            var tertiaryTarget = new Target(tertiaryAuxiliaryBlockTemplate.Bits.HexToByteArray());
+            tertiaryAuxiliaryTargetValue = tertiaryTarget.ToUInt256();
+            TertiaryAuxiliaryDifficulty = tertiaryTarget.Difficulty;
         }
 
         var parentCoin = pc.Template.As<BitcoinTemplate>();
@@ -82,11 +108,14 @@ public class MergedMiningBitcoinJob : BitcoinJob
     protected override Script GenerateScriptSigInitial()
     {
         var initial = base.GenerateScriptSigInitial().ToBytes();
-        var commitment = SecondaryAuxiliaryBlockTemplate == null
-            ? AuxPowBuilder.BuildCoinbaseCommitment(AuxiliaryBlockTemplate.Hash)
-            : AuxPowBuilder.BuildCoinbaseCommitment(AuxiliaryBlockTemplate.Hash,
-                auxiliaryChainId, SecondaryAuxiliaryBlockTemplate.Hash,
-                secondaryAuxiliaryChainId);
+        var commitment = TertiaryAuxiliaryBlockTemplate != null
+            ? AuxPowBuilder.BuildCoinbaseCommitment(AuxiliaryBlockTemplate.Hash, auxiliaryChainId,
+                SecondaryAuxiliaryBlockTemplate.Hash, secondaryAuxiliaryChainId,
+                TertiaryAuxiliaryBlockTemplate.Hash, tertiaryAuxiliaryChainId)
+            : SecondaryAuxiliaryBlockTemplate != null
+                ? AuxPowBuilder.BuildCoinbaseCommitment(AuxiliaryBlockTemplate.Hash, auxiliaryChainId,
+                    SecondaryAuxiliaryBlockTemplate.Hash, secondaryAuxiliaryChainId)
+                : AuxPowBuilder.BuildCoinbaseCommitment(AuxiliaryBlockTemplate.Hash);
         var result = initial.Concat(commitment).ToArray();
 
         var totalScriptLength = result.Length + extraNoncePlaceHolderLength + scriptSigFinalBytes.Length;
@@ -156,15 +185,18 @@ public class MergedMiningBitcoinJob : BitcoinJob
         var isAuxiliaryBlockCandidate = headerValue <= auxiliaryTargetValue;
         var isSecondaryAuxiliaryBlockCandidate = SecondaryAuxiliaryBlockTemplate != null &&
             headerValue <= secondaryAuxiliaryTargetValue;
+        var isTertiaryAuxiliaryBlockCandidate = TertiaryAuxiliaryBlockTemplate != null &&
+            headerValue <= tertiaryAuxiliaryTargetValue;
 
         var stratumDifficulty = context.ValidateShareDifficulty(shareDiff,
-            isParentBlockCandidate || isAuxiliaryBlockCandidate || isSecondaryAuxiliaryBlockCandidate, this);
-        if(isParentBlockCandidate || isAuxiliaryBlockCandidate || isSecondaryAuxiliaryBlockCandidate)
+            isParentBlockCandidate || isAuxiliaryBlockCandidate || isSecondaryAuxiliaryBlockCandidate || isTertiaryAuxiliaryBlockCandidate, this);
+        if(isParentBlockCandidate || isAuxiliaryBlockCandidate || isSecondaryAuxiliaryBlockCandidate || isTertiaryAuxiliaryBlockCandidate)
         {
             var candidateDifficulty = new[] {
                 isParentBlockCandidate ? Difficulty : double.PositiveInfinity,
                 isAuxiliaryBlockCandidate ? AuxiliaryDifficulty : double.PositiveInfinity,
                 isSecondaryAuxiliaryBlockCandidate ? SecondaryAuxiliaryDifficulty : double.PositiveInfinity,
+                isTertiaryAuxiliaryBlockCandidate ? TertiaryAuxiliaryDifficulty : double.PositiveInfinity,
             }.Min();
             stratumDifficulty = BitcoinShareCredit.ForCandidate(stratumDifficulty, candidateDifficulty * shareMultiplier);
         }
@@ -190,10 +222,13 @@ public class MergedMiningBitcoinJob : BitcoinJob
         }
 
         var auxPowHex = isAuxiliaryBlockCandidate
-            ? BuildAuxiliaryProof(coinbase, headerBytes, false)
+            ? BuildAuxiliaryProof(coinbase, headerBytes, 0)
             : null;
         var secondaryAuxPowHex = isSecondaryAuxiliaryBlockCandidate
-            ? BuildAuxiliaryProof(coinbase, headerBytes, true)
+            ? BuildAuxiliaryProof(coinbase, headerBytes, 1)
+            : null;
+        var tertiaryAuxPowHex = isTertiaryAuxiliaryBlockCandidate
+            ? BuildAuxiliaryProof(coinbase, headerBytes, 2)
             : null;
 
         return new MergedMiningShareResult
@@ -207,23 +242,38 @@ public class MergedMiningBitcoinJob : BitcoinJob
             SecondaryAuxPowHex = secondaryAuxPowHex,
             SecondaryAuxiliaryBlockTemplate = SecondaryAuxiliaryBlockTemplate,
             SecondaryAuxiliaryDifficulty = SecondaryAuxiliaryDifficulty,
+            TertiaryAuxPowHex = tertiaryAuxPowHex,
+            TertiaryAuxiliaryBlockTemplate = TertiaryAuxiliaryBlockTemplate,
+            TertiaryAuxiliaryDifficulty = TertiaryAuxiliaryDifficulty,
         };
     }
 
-    private string BuildAuxiliaryProof(byte[] coinbase, byte[] parentHeader,
-        bool secondary)
+    private string BuildAuxiliaryProof(byte[] coinbase, byte[] parentHeader, int childIndex)
     {
+        if(TertiaryAuxiliaryBlockTemplate != null)
+        {
+            var proofs = AuxPowBuilder.BuildChainProofs(AuxiliaryBlockTemplate.Hash,
+                auxiliaryChainId, SecondaryAuxiliaryBlockTemplate.Hash,
+                secondaryAuxiliaryChainId, TertiaryAuxiliaryBlockTemplate.Hash,
+                tertiaryAuxiliaryChainId);
+            var branch = childIndex switch
+            {
+                0 => (proofs.FirstBranch, proofs.FirstIndex),
+                1 => (proofs.SecondBranch, proofs.SecondIndex),
+                _ => (proofs.ThirdBranch, proofs.ThirdIndex),
+            };
+            return AuxPowBuilder.BuildAuxPow(coinbase, mt.Steps.ToArray(), parentHeader,
+                branch.Item1, branch.Item2).ToHexString();
+        }
         if(SecondaryAuxiliaryBlockTemplate == null)
             return AuxPowBuilder.BuildAuxPow(coinbase, mt.Steps.ToArray(), parentHeader)
                 .ToHexString();
-
-        var proofs = AuxPowBuilder.BuildChainProofs(AuxiliaryBlockTemplate.Hash,
-            auxiliaryChainId, SecondaryAuxiliaryBlockTemplate.Hash,
-            secondaryAuxiliaryChainId);
-        return secondary
-            ? AuxPowBuilder.BuildAuxPow(coinbase, mt.Steps.ToArray(), parentHeader,
-                proofs.SecondBranch, proofs.SecondIndex).ToHexString()
-            : AuxPowBuilder.BuildAuxPow(coinbase, mt.Steps.ToArray(), parentHeader,
-                proofs.FirstBranch, proofs.FirstIndex).ToHexString();
+        var twoProofs = AuxPowBuilder.BuildChainProofs(AuxiliaryBlockTemplate.Hash,
+            auxiliaryChainId, SecondaryAuxiliaryBlockTemplate.Hash, secondaryAuxiliaryChainId);
+        var twoBranch = childIndex == 1
+            ? (twoProofs.SecondBranch, twoProofs.SecondIndex)
+            : (twoProofs.FirstBranch, twoProofs.FirstIndex);
+        return AuxPowBuilder.BuildAuxPow(coinbase, mt.Steps.ToArray(), parentHeader,
+            twoBranch.Item1, twoBranch.Item2).ToHexString();
     }
 }
