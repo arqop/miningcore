@@ -62,6 +62,32 @@ internal static class MergedMiningPayoutPolicy
         return auxiliary;
     }
 
+    internal static PoolConfig ValidateQuaternary(PoolConfig parent, ClusterConfig cluster)
+    {
+        var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
+        if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.QuaternaryAuxPoolId))
+            return null;
+        if(new[] { merged.AuxiliaryChainId, merged.SecondaryAuxiliaryChainId, merged.TertiaryAuxiliaryChainId, merged.QuaternaryAuxiliaryChainId }.Distinct().Count() != 4)
+            throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
+        var auxiliary = cluster.Pools.FirstOrDefault(pool =>
+            string.Equals(pool.Id, merged.QuaternaryAuxPoolId, StringComparison.OrdinalIgnoreCase));
+        if(auxiliary == null || !auxiliary.Enabled || !auxiliary.AuxiliaryOnly ||
+           auxiliary.EnableInternalStratum == true)
+            throw new PoolStartupException($"Merged-mining quaternary auxiliary pool '{merged.QuaternaryAuxPoolId}' must exist, be enabled, and have no standalone Stratum listener", parent.Id);
+        EnsurePaymentProcessing(auxiliary, "quaternary auxiliary");
+        if(auxiliary.Template is not BitcoinTemplate coin ||
+           !string.Equals(coin.Symbol, merged.QuaternaryAuxiliarySymbol, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException($"Merged-mining quaternary auxiliary pool '{auxiliary.Id}' must use {merged.QuaternaryAuxiliarySymbol}", parent.Id);
+        if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
+            throw new PoolStartupException($"Merged-mining quaternary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.QuaternaryAddressParameter) ||
+           merged.QuaternaryAddressParameter.Equals(merged.AddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.QuaternaryAddressParameter.Equals(merged.SecondaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.QuaternaryAddressParameter.Equals(merged.TertiaryAddressParameter, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException("mergedMining.quaternaryAddressParameter is invalid or duplicates another payout parameter", parent.Id);
+        return auxiliary;
+    }
+
     internal static PoolConfig Validate(PoolConfig parent, ClusterConfig cluster,
         bool requireAssignedTemplates)
     {

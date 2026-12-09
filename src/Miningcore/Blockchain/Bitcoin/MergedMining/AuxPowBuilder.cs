@@ -131,6 +131,37 @@ internal static class AuxPowBuilder
             BranchFor(indices[2]), indices[2]);
     }
 
+    public static byte[] BuildCoinbaseCommitment(string firstHash, int firstChainId, string secondHash, int secondChainId, string thirdHash, int thirdChainId, string fourthHash, int fourthChainId)
+    {
+        var proof = BuildChainProofs(firstHash, firstChainId, secondHash, secondChainId, thirdHash, thirdChainId, fourthHash, fourthChainId);
+        var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
+        var offset = 0;
+        MergedMiningHeader.CopyTo(result, offset); offset += MergedMiningHeader.Length;
+        proof.Root.CopyTo(result, offset); offset += proof.Root.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 8); offset += sizeof(uint);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
+        return result;
+    }
+
+    public static (byte[] Root, byte[][] FirstBranch, int FirstIndex, byte[][] SecondBranch, int SecondIndex, byte[][] ThirdBranch, int ThirdIndex, byte[][] FourthBranch, int FourthIndex)
+        BuildChainProofs(string firstHash, int firstChainId, string secondHash, int secondChainId, string thirdHash, int thirdChainId, string fourthHash, int fourthChainId)
+    {
+        var hashes = new[] { firstHash, secondHash, thirdHash, fourthHash };
+        if(hashes.Any(hash => string.IsNullOrEmpty(hash) || hash.Length != 64)) throw new ArgumentException("Auxiliary block hashes must contain exactly 32 bytes");
+        var ids = new[] { firstChainId, secondChainId, thirdChainId, fourthChainId };
+        if(ids.Distinct().Count() != ids.Length) throw new ArgumentException("Auxiliary chains must have different chain IDs");
+        const uint nonce = 0; const int height = 3;
+        var indices = ids.Select(id => GetExpectedIndex(nonce, (uint) id, height)).ToArray();
+        if(indices.Distinct().Count() != indices.Length) throw new InvalidOperationException("Auxiliary chain IDs collide in the eight-leaf AuxPoW tree");
+        var leaves = Enumerable.Range(0, 8).Select(_ => new byte[32]).ToArray();
+        for(var i = 0; i < hashes.Length; i++) leaves[indices[i]] = hashes[i].HexToByteArray();
+        var level1 = Enumerable.Range(0, 4).Select(i => DoubleSha256(leaves[i*2].Concat(leaves[i*2+1]).ToArray())).ToArray();
+        var level2 = Enumerable.Range(0, 2).Select(i => DoubleSha256(level1[i*2].Concat(level1[i*2+1]).ToArray())).ToArray();
+        var root = DoubleSha256(level2[0].Concat(level2[1]).ToArray());
+        byte[][] Branch(int index) => new[] { leaves[index ^ 1], level1[(index >> 1) ^ 1], level2[(index >> 2) ^ 1] };
+        return (root, Branch(indices[0]), indices[0], Branch(indices[1]), indices[1], Branch(indices[2]), indices[2], Branch(indices[3]), indices[3]);
+    }
+
     private static int GetExpectedIndex(uint nonce, uint chainId, int height)
     {
         uint rand = nonce;
