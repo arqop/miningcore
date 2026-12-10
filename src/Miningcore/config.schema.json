@@ -426,6 +426,9 @@
             "null"
           ]
         },
+        "auxiliaryOnly": {
+          "type": "boolean"
+        },
         "banning": {
           "$ref": "#/definitions/PoolShareBasedBanningConfig"
         },
