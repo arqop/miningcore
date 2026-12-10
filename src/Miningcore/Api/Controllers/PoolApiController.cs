@@ -57,7 +57,7 @@ public class PoolApiController : ApiControllerBase
     {
         var response = new GetPoolsResponse
         {
-            Pools = await Task.WhenAll(clusterConfig.Pools.Where(x => x.Enabled && !x.AuxiliaryOnly).Select(async config =>
+            Pools = await Task.WhenAll(clusterConfig.Pools.Where(x => x.Enabled).Select(async config =>
             {
                 // load stats
                 var stats = await cf.Run(con => statsRepo.GetLastPoolStatsAsync(con, config.Id, ct));
@@ -142,8 +142,6 @@ public class PoolApiController : ApiControllerBase
     public async Task<GetPoolResponse> GetPoolInfoAsync(string poolId, CancellationToken ct, [FromQuery] uint topMinersRange = 24)
     {
         var pool = GetPool(poolId);
-        if(pool.AuxiliaryOnly)
-            throw new ApiException("Unknown pool", HttpStatusCode.NotFound);
 
         // load stats
         var stats = await cf.Run(con => statsRepo.GetLastPoolStatsAsync(con, pool.Id, ct));
