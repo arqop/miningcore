@@ -67,7 +67,7 @@ jobs:
 
   macos:
     name: Exclusive reservation (macOS)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
 
     steps:
