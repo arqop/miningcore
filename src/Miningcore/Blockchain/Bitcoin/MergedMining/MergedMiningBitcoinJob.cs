@@ -73,12 +73,13 @@ public class MergedMiningBitcoinJob : BitcoinJob
             cc, clock, poolAddressDestination, network, isPoS, shareMultiplier,
             coinbaseHasher, headerHasher, blockHasher);
 
-    public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
+    internal void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
         AuxBlockTemplate secondaryAuxiliaryBlockTemplate, AuxBlockTemplate tertiaryAuxiliaryBlockTemplate,
         AuxBlockTemplate quaternaryAuxiliaryBlockTemplate, int auxiliaryChainId, int secondaryAuxiliaryChainId, int tertiaryAuxiliaryChainId, int quaternaryAuxiliaryChainId, string jobId,
         PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig, ClusterConfig cc, IMasterClock clock,
         IDestination poolAddressDestination, Network network, bool isPoS, double shareMultiplier,
-        IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher)
+        IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher,
+        BitcoinDirectCoinbaseTemplate directCoinbaseTemplate = null, bool? bip54CoinbaseEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(auxiliaryBlockTemplate);
 
@@ -117,8 +118,10 @@ public class MergedMiningBitcoinJob : BitcoinJob
         var parentCoin = pc.Template.As<BitcoinTemplate>();
         mergedNetworkParams = parentCoin.GetNetwork(network.ChainName);
 
-        base.Init(blockTemplate, jobId, pc, extraPoolConfig, cc, clock, poolAddressDestination, network,
-            isPoS, shareMultiplier, coinbaseHasher, headerHasher, blockHasher);
+        base.InitDirect(blockTemplate, jobId, pc, extraPoolConfig, cc, clock,
+            poolAddressDestination, network, isPoS, shareMultiplier,
+            coinbaseHasher, headerHasher, blockHasher, directCoinbaseTemplate,
+            bip54CoinbaseEnabled);
     }
 
     protected override Script GenerateScriptSigInitial()
@@ -243,6 +246,16 @@ public class MergedMiningBitcoinJob : BitcoinJob
             blockHasher.Digest(headerBytes, blockHash, nTime);
             share.BlockHash = blockHash.ToHexString();
             parentBlockHex = SerializeBlock(headerBytes, coinbase).ToHexString();
+
+            if(DirectCoinbaseSettlement != null)
+            {
+                share.SettlementMode = BitcoinDirectCoinbaseSettlement.Mode;
+                share.GrossRewardSatoshis = DirectCoinbaseSettlement.GrossRewardSatoshis;
+                share.DirectMinerRewardSatoshis = DirectCoinbaseSettlement.MinerRewardSatoshis;
+                share.DirectMinerScriptPubKey = DirectCoinbaseSettlement.MinerScriptPubKey;
+                share.DirectRecipientOutputs = DirectCoinbaseSettlement.SerializeRecipientOutputs();
+                share.TransactionConfirmationData = new uint256(coinbaseHash).ToString();
+            }
         }
 
         var auxPowHex = isAuxiliaryBlockCandidate

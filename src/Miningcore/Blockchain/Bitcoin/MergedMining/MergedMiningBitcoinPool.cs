@@ -13,6 +13,7 @@ using Miningcore.Persistence.Repositories;
 using Miningcore.Stratum;
 using Miningcore.Time;
 using Newtonsoft.Json;
+using NBitcoin;
 
 namespace Miningcore.Blockchain.Bitcoin.MergedMining;
 
@@ -82,8 +83,19 @@ public class MergedMiningBitcoinPool : BitcoinPool
         if(manager is not MergedMiningBitcoinJobManager mergedManager)
             throw new InvalidOperationException("Merged-mining job manager is not configured");
 
-        // Reject an invalid parent payout address before making an auxiliary RPC call.
-        if(!await mergedManager.ValidateAddressAsync(minerName, ct))
+
+        IDestination directDestination = null;
+
+        // Validate the Bitcoin destination and snapshot it before making any
+        // auxiliary RPC calls. Direct jobs retain that immutable address per job.
+        if(mergedManager.DirectCoinbasePayoutEnabled)
+        {
+            directDestination = await mergedManager.ValidateDirectPayoutAddressAsync(
+                minerName, ct);
+            if(directDestination == null)
+                return false;
+        }
+        else if(!await mergedManager.ValidateAddressAsync(minerName, ct))
             return false;
 
         var auxiliaryAddress = MergedMiningPasswordParser.GetValue(password,
@@ -198,6 +210,10 @@ public class MergedMiningBitcoinPool : BitcoinPool
             }
             mergedContext.QuaternaryAuxiliaryMiner = quaternaryAuxiliaryAddress;
         }
+
+        if(directDestination != null)
+            await context.SetDirectPayoutAuthorizationAsync(minerName,
+                directDestination, ct);
 
         return true;
     }

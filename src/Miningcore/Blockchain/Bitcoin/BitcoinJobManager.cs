@@ -37,7 +37,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
     private readonly IBlockCandidateRecorder blockCandidateRecorder;
     private bool bip54CoinbaseEnabled;
     private bool directCoinbasePayoutEnabled;
-    private BitcoinDirectCoinbaseRecipient[] directCoinbaseRecipients =
+    internal BitcoinDirectCoinbaseRecipient[] directCoinbaseRecipients =
         Array.Empty<BitcoinDirectCoinbaseRecipient>();
     internal bool? CachedBip54CoinbasePolicy => poolConfig != null &&
         coin != null && BitcoinJob.IsCanonicalBitcoin(poolConfig, coin)
@@ -475,7 +475,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
         return BitcoinAddress.Create(address, expectedNetwork);
     }
 
-    public BitcoinJob GetDirectJobForStratum(string minerAddress,
+    public virtual BitcoinJob GetDirectJobForStratum(string minerAddress,
         IDestination minerDestination, long authorizationGeneration)
     {
         if(!DirectCoinbasePayoutEnabled)

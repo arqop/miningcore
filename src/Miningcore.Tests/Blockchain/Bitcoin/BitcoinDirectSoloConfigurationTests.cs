@@ -194,7 +194,7 @@ public class BitcoinDirectSoloConfigurationTests
     }
 
     [Fact]
-    public void ShareRelayAndMergedMiningTopologiesAreRejected()
+    public void ShareRelayIsRejectedButMergedMiningIsSupported()
     {
         var config = CreateConfig();
         config.ShareRelay = new ShareRelayConfig();
@@ -209,9 +209,7 @@ public class BitcoinDirectSoloConfigurationTests
             ["enabled"] = true,
             ["auxPoolId"] = "doge",
         };
-        Assert.Contains("does not support merged-mining",
-            Assert.Throws<PoolStartupException>(() =>
-                Program.ValidateBitcoinDirectSoloDeployment(config)).Message);
+        Program.ValidateBitcoinDirectSoloDeployment(config);
     }
 
     [Fact]

@@ -120,8 +120,8 @@ public class BitcoinJob
             // version
             bs.ReadWrite(ref txVersion);
 
-            // timestamp for POS coins
-            if(isPoS)
+            // Zetacoin serializes nTime after nVersion for PoW coinbases too.
+            if(isPoS || coin.HasTimeInCoinbase)
             {
                 var timestamp = BlockTemplate.CurTime;
                 bs.ReadWrite(ref timestamp);

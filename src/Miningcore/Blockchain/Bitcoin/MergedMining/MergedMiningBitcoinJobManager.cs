@@ -16,6 +16,7 @@ using Miningcore.Stratum;
 using Miningcore.Time;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using NBitcoin;
 using DaemonBlock = Miningcore.Blockchain.Bitcoin.DaemonResponses.Block;
 
 namespace Miningcore.Blockchain.Bitcoin.MergedMining;
@@ -432,6 +433,43 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         {
             logger.Info(() => $"Auxiliary template updates recovered at block {transition.Template.Height} [{RpcConsumerDiagnostics.BlockHash(transition.Template.Hash)}]");
         }
+    }
+
+    public override BitcoinJob GetDirectJobForStratum(string minerAddress,
+        IDestination minerDestination, long authorizationGeneration)
+    {
+        if(!MergedMiningEnabled)
+            return base.GetDirectJobForStratum(minerAddress, minerDestination,
+                authorizationGeneration);
+
+        var source = currentJob as MergedMiningBitcoinJob ??
+            throw new InvalidOperationException("No verified merged-mining job is available");
+        var directTemplate = new BitcoinDirectCoinbaseTemplate
+        {
+            AuthorizationGeneration = authorizationGeneration,
+            MinerAddress = minerAddress,
+            MinerDestination = minerDestination,
+            MinerScriptPubKey = minerDestination.ScriptPubKey.ToHex(),
+            Recipients = directCoinbaseRecipients,
+        };
+        BitcoinDirectCoinbase.EnsureMinerIsDistinct(directTemplate);
+
+        var job = new MergedMiningBitcoinJob();
+        job.InitMerged(source.BlockTemplate, source.AuxiliaryBlockTemplate,
+            source.SecondaryAuxiliaryBlockTemplate,
+            source.TertiaryAuxiliaryBlockTemplate,
+            source.QuaternaryAuxiliaryBlockTemplate,
+            mergedMiningConfig.AuxiliaryChainId ?? 3,
+            mergedMiningConfig.SecondaryAuxiliaryChainId ?? 50,
+            mergedMiningConfig.TertiaryAuxiliaryChainId ?? 117,
+            mergedMiningConfig.QuaternaryAuxiliaryChainId ?? 1,
+            NextJobId(), poolConfig, extraPoolConfig, clusterConfig, clock,
+            poolAddressDestination, network, isPoS, ShareMultiplier,
+            parentCoin.CoinbaseHasherValue, parentCoin.HeaderHasherValue,
+            !isPoS ? parentCoin.BlockHasherValue :
+                parentCoin.PoSBlockHasherValue ?? parentCoin.BlockHasherValue,
+            directTemplate, CachedBip54CoinbasePolicy);
+        return job;
     }
 
     internal static AuxiliaryTemplateChange ClassifyAuxiliaryTemplateChange(
@@ -950,7 +988,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
         share.PoolId = poolConfig.Id;
         share.IpAddress = worker.RemoteEndpoint?.Address?.ToString();
-        share.Miner = context.Miner;
+        share.Miner = job.DirectPayoutAddress ?? context.Miner;
         share.Worker = context.Worker;
         share.UserAgent = context.UserAgent;
         share.Source = clusterConfig.ClusterName;
@@ -1415,6 +1453,32 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
     internal async Task<bool> SubmitAndPersistParentBlockAsync(Share share,
         string blockHex, CancellationToken ct)
     {
+        if(string.Equals(share.SettlementMode,
+               BitcoinDirectCoinbaseSettlement.Mode, StringComparison.Ordinal))
+        {
+            var directResponse = await PersistAndSubmitDirectCandidateAsync(share,
+                blockHex, ct);
+            share.IsBlockCandidate = directResponse.Accepted ||
+                directResponse.Ambiguous;
+            share.BlockRecordEmitted = true;
+
+            if(directResponse.Accepted)
+                logger.Info(() => $"Daemon accepted direct-SOLO merged parent block {share.BlockHeight} [{share.BlockHash}]");
+            else if(directResponse.Ambiguous)
+            {
+                logger.Warn(() => $"Direct-SOLO merged parent block submission outcome is uncertain for block {share.BlockHeight} [{share.BlockHash}]");
+                OnBlockFound();
+            }
+
+            share.SettlementMode = null;
+            share.GrossRewardSatoshis = null;
+            share.DirectMinerRewardSatoshis = null;
+            share.DirectMinerScriptPubKey = null;
+            share.DirectRecipientOutputs = null;
+            share.TransactionConfirmationData = null;
+            return directResponse.Accepted;
+        }
+
         SubmitResult acceptResponse;
 
         try

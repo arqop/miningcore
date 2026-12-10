@@ -363,6 +363,13 @@ public partial class BitcoinTemplate : CoinTemplate
     public bool HasEmptyBlockSignature { get; set; }
 
     /// <summary>
+    /// Serialize the coin-specific transaction timestamp immediately after
+    /// nVersion in coinbase transactions, including proof-of-work templates.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool HasTimeInCoinbase { get; set; }
+
+    /// <summary>
     /// Use the legacy Bitcoin RPC surface when the daemon predates
     /// getblockchaininfo/getnetworkinfo.
     /// </summary>

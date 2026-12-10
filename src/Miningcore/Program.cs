@@ -2744,12 +2744,6 @@ public class Program : ProcessStatusBackgroundService
                     "pool-level payment processing with payoutScheme 'SOLO'" +
                     implicitPoolHint,
                     pool.Id);
-            if(MergedMiningConfigLoader.GetNormalizedConfig(pool)?.Enabled ==
-               true)
-                throw new PoolStartupException(
-                    $"Pool '{pool.Id}' direct SOLO coinbase payout does not support merged-mining topology" +
-                    implicitPoolHint,
-                    pool.Id);
 
             if(pool.Template == null)
             {
