@@ -378,6 +378,13 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
     protected async Task<SubmitResult> SubmitBlockAsync(Share share, string blockHex,
         CancellationToken ct, bool notifyAmbiguous = true)
     {
+        if(string.Equals(poolConfig.Coin, "zetacoin", StringComparison.Ordinal) &&
+           blockHex != null && blockHex.Length > 162)
+        {
+            var prefixLength = Math.Min(400, blockHex.Length - 162);
+            logger.Warn(() => $"Zetacoin candidate payload coinbase prefix: {blockHex.Substring(162, prefixLength)}");
+        }
+
         var submitBlockRequest = hasSubmitBlockMethod
             ? new RpcRequest(BitcoinCommands.SubmitBlock, new[] { blockHex })
             : new RpcRequest(BitcoinCommands.GetBlockTemplate, new { mode = "submit", data = blockHex });

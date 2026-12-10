@@ -465,9 +465,17 @@ public class BitcoinPool : PoolBase
         catch(StratumException ex) when(context.AcceptedProofSequence == acceptedProofSequence)
         {
             PublishTelemetry(TelemetryCategory.Share, clock.Now - tsRequest.Timestamp.UtcDateTime, false);
-            context.Stats.InvalidShares++;
             RpcConsumerDiagnostics.Write(logger, NLog.LogLevel.Info, "BitcoinPool.OnSubmitAsync", failure: ex, connectionId: connection.ConnectionId);
-            ConsiderBan(connection, context, poolConfig.Banning);
+
+            // Duplicate submits are rejected and never credited, but they are often
+            // retransmissions after a lost response. Do not let them inflate the
+            // invalid-share ratio or trigger a share-based ban.
+            if(ex.Code != StratumError.DuplicateShare)
+            {
+                context.Stats.InvalidShares++;
+                ConsiderBan(connection, context, poolConfig.Banning);
+            }
+
             throw;
         }
 

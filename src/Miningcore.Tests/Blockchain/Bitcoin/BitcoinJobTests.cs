@@ -1287,11 +1287,55 @@ public class BitcoinJobTests : TestBase
         Assert.Equal(standardBlock, zetacoinBlock[..^1]);
     }
 
+    [Fact]
+    public void ZetacoinPowCoinbase_SerializesTimestampBeforeInputs()
+    {
+        var (job, _) = CreateJob(coinName: "zetacoin");
+        var coinbase = job.SerializeCoinbaseForTest("00000001",
+            "00000000000000");
+
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(coinbase));
+        Assert.Equal(1_665_423_220u,
+            BinaryPrimitives.ReadUInt32LittleEndian(coinbase.AsSpan(4, 4)));
+        Assert.Equal(0x01, coinbase[8]); // input count follows nTime
+
+        var (bitcoinJob, _) = CreateJob();
+        var bitcoinCoinbase = bitcoinJob.SerializeCoinbaseForTest("00000001",
+            "00000000000000");
+        Assert.Equal(0x01, bitcoinCoinbase[4]); // Bitcoin has no tx nTime
+    }
+
+    [Fact]
+    public void ZetacoinNotify_UsesKnownGoodLg07PreviousHashWordOrder()
+    {
+        var (job, _) = CreateJob(coinName: "zetacoin");
+        var standardParams = (object[]) job.GetJobParams(true);
+
+        Assert.Equal("a0400e4b3dec23b57c1afc00654108ee6b6411a109e5359b86a1ad360000011a",
+            standardParams[1]);
+    }
+
+    [Fact]
+    public void ZetacoinHeader_UsesCanonicalWireOrderAndLittleEndianScalars()
+    {
+        var (job, _) = CreateJob(coinName: "zetacoin");
+        var merkleRoot = Enumerable.Range(0, 32).Select(i => (byte) i).ToArray();
+        var header = job.SerializeHeaderForTest(merkleRoot, 0x6a458358,
+            0x44578800);
+
+        Assert.Equal(
+            "000000204b0e40a0b523ec3d00fc1a7cee084165a111646b9b35e50936ada1861a010000" +
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" +
+            "5883456a71d7011e00885744",
+            Convert.ToHexString(header).ToLowerInvariant());
+    }
+
     private (VersionSerializationBitcoinJob, StratumConnection) CreateJob(
-        double difficulty = 0.01d, bool appendEmptyBlockSignature = false)
+        double difficulty = 0.01d, bool appendEmptyBlockSignature = false,
+        string coinName = "dash")
     {
         var job = new VersionSerializationBitcoinJob();
-        var coin = (BitcoinTemplate) ModuleInitializer.CoinTemplates["dash"];
+        var coin = (BitcoinTemplate) ModuleInitializer.CoinTemplates[coinName];
         if(appendEmptyBlockSignature)
         {
             coin = (BitcoinTemplate) typeof(object)
@@ -1342,6 +1386,8 @@ public class BitcoinJobTests : TestBase
             string extraNonce2) => SerializeCoinbase(extraNonce1, extraNonce2);
         public byte[] SerializeBlockForTest(byte[] coinbase) =>
             SerializeBlock(new byte[80], coinbase);
+        public byte[] SerializeHeaderForTest(byte[] merkleRoot, uint nTime,
+            uint nonce) => SerializeHeader(merkleRoot, nTime, nonce, null, null);
 
         public void SetTemplateVersion(uint version) => BlockTemplate.Version = version;
 
