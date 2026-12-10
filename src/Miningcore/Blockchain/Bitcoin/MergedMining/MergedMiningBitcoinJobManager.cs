@@ -717,8 +717,16 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
     protected virtual MergedMiningBitcoinJob CreateMergedMiningJob(BlockTemplate blockTemplate,
         AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,
-        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate) =>
-        CreateMergedMiningJobCore(blockTemplate, auxiliaryTemplate, secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate, quaternaryAuxiliaryTemplate);
+        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate)
+    {
+        if(tertiaryAuxiliaryTemplate == null && quaternaryAuxiliaryTemplate == null)
+            return CreateMergedMiningJob(blockTemplate, auxiliaryTemplate,
+                secondaryAuxiliaryTemplate);
+
+        return CreateMergedMiningJobCore(blockTemplate, auxiliaryTemplate,
+            secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate,
+            quaternaryAuxiliaryTemplate);
+    }
 
     private MergedMiningBitcoinJob CreateMergedMiningJobCore(BlockTemplate blockTemplate,
         AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,

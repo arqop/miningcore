@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Autofac;
@@ -1293,9 +1294,9 @@ public class BitcoinJobTests : TestBase
         var coin = (BitcoinTemplate) ModuleInitializer.CoinTemplates["dash"];
         if(appendEmptyBlockSignature)
         {
-            coin = JsonConvert.DeserializeObject<BitcoinTemplate>(
-                JsonConvert.SerializeObject(coin, jsonSerializerSettings),
-                jsonSerializerSettings);
+            coin = (BitcoinTemplate) typeof(object)
+                .GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(coin, null)!;
             coin.HasEmptyBlockSignature = true;
         }
         var pc = new PoolConfig { Template = coin };
