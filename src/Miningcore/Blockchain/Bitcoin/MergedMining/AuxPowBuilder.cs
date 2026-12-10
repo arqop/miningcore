@@ -52,8 +52,8 @@ internal static class AuxPowBuilder
         // CMerkleTx::tx
         stream.Write(parentCoinbase);
 
-        // CMerkleTx::hashBlock. Dogecoin does not use this field during AuxPoW
-        // validation, but serialising the actual parent SHA256d hash is canonical.
+        // CMerkleTx::hashBlock. AuxPoW validation does not use this field, but
+        // serialising the actual parent SHA256d hash is canonical.
         stream.Write(DoubleSha256(parentHeader));
 
         // CMerkleTx::vMerkleBranch and nIndex. The parent coinbase is transaction zero.

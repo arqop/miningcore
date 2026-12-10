@@ -1116,6 +1116,34 @@
         "explorerTxLink": "https://dogechain.info/tx/{0}",
         "explorerAccountLink": "https://dogechain.info/address/{0}"
     },
+    "mydogecoin": {
+        "name": "Mydogecoin",
+        "canonicalName": "Mydogecoin",
+        "symbol": "MYDOGE",
+        "family": "bitcoin",
+        "github": "https://github.com/arqop/mydogecoin",
+        "coinbaseHasher": {
+            "hash": "sha256d"
+        },
+        "headerHasher": {
+            "hash": "scrypt",
+            "args": [
+                1024,
+                1
+            ]
+        },
+        "blockHasher": {
+            "hash": "reverse",
+            "args": [
+                {
+                    "hash": "sha256d"
+                }
+            ]
+        },
+        "disableVersionRolling": true,
+        "shareMultiplier": 65536,
+        "coinbaseMinConfimations": 30
+    },
     "ecash": {
         "name": "eCash",
         "canonicalName": "eCash",

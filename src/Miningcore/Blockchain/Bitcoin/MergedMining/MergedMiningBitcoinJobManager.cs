@@ -126,10 +126,10 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             logger.Warn(() => $"Auxiliary pool '{auxiliaryPoolConfig.Id}' has {auxiliaryPoolConfig.Daemons.Length} daemon endpoints; merged mining uses only the first endpoint");
 
         if(!mergedMiningConfig.RequireAuxAddress)
-            logger.Warn(() => "Merged mining allows workers without a DOGE address; their auxiliary candidates will not be submitted because no SOLO beneficiary can be attributed");
+            logger.Info(() => $"Workers without a {auxiliaryCoin.Symbol} payout parameter will credit the auxiliary pool wallet");
 
-        // Parent ZMQ and Bitcoin Template Stream notifications do not report auxiliary-chain
-        // tip changes. Polling guarantees that a fresh Dogecoin template is broadcast independently.
+        // Parent notifications do not report auxiliary-chain tip changes. Polling ensures a
+        // fresh auxiliary template is broadcast independently.
         if(pc.BlockRefreshInterval <= 0)
             pc.BlockRefreshInterval = 1000;
 
@@ -613,7 +613,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         if(auxiliaryPoolConfig.PaymentProcessing.PayoutScheme != PayoutScheme.SOLO &&
            string.IsNullOrWhiteSpace(context.AuxiliaryMiner))
             throw new StratumException(StratumError.UnauthorizedWorker,
-                "auxiliary payout address is required for pooled merged mining");
+                "auxiliary payout beneficiary was not assigned for pooled merged mining");
 
         var workerValue = (submitParams[0] as string)?.Trim();
         var jobId = submitParams[1] as string;
@@ -765,9 +765,9 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             throw new InvalidDataException(
                 "Merged-mining templates require positive finite share multipliers");
 
-        // The supported LTC/DOGE contract has no auxiliary consensus deductions, so DOGE's raw
-        // coinbase value is its spendable pool reward basis. Any future #113 generalisation must
-        // supply a typed post-deduction basis rather than reusing this DOGE-specific assumption.
+        // AuxPoW child coins supported by this path account the full coinbase value. If a child
+        // chain introduces consensus deductions, its template contract must provide a post-
+        // deduction reward basis before it can use pooled accounting.
         var rewardSatoshis = result.AuxiliaryBlockTemplate.CoinbaseValue;
 
         if(rewardSatoshis <= 0 || rewardSatoshis != decimal.Truncate(rewardSatoshis) ||

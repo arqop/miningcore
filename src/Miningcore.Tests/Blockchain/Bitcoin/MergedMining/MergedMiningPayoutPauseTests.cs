@@ -43,7 +43,6 @@ public partial class MergedMiningManagerReorgTests
     [InlineData("missing-address", false)]
     [InlineData("missing-daemon", false)]
     [InlineData("address-parameter", false)]
-    [InlineData("aux-beneficiary", false)]
     [InlineData("parent-payment", false)]
     [InlineData("aux-payment", false)]
     [InlineData("parent-scheme", false)]
@@ -67,7 +66,6 @@ public partial class MergedMiningManagerReorgTests
             case "missing-address": auxiliary.Address = ""; break;
             case "missing-daemon": auxiliary.Daemons = null; break;
             case "address-parameter": merged["addressParameter"] = "d"; break;
-            case "aux-beneficiary": auxiliary.PaymentProcessing.PayoutScheme = PayoutScheme.PROP; merged["requireAuxAddress"] = false; break;
             case "parent-payment": parent.PaymentProcessing.Enabled = false; break;
             case "aux-payment": auxiliary.PaymentProcessing.Enabled = false; break;
             case "parent-scheme": parent.PaymentProcessing.PayoutScheme = PayoutScheme.PPBS; break;

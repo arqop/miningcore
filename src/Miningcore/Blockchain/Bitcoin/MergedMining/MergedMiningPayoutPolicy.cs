@@ -34,16 +34,15 @@ internal static class MergedMiningPayoutPolicy
             throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': Auxiliary pool '{auxiliary.Id}' coin template was not assigned", parent.Id);
         if(requireAssignedTemplates || parent.Template != null)
         {
-            if(parent.Template is not BitcoinTemplate parentCoin ||
-               !string.Equals(parentCoin.Symbol, "LTC", StringComparison.OrdinalIgnoreCase))
-                throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': Merged mining currently requires Litecoin as the parent chain", parent.Id);
+            if(parent.Template is not BitcoinTemplate)
+                throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': parent must use the Bitcoin coin family", parent.Id);
         }
         if(requireAssignedTemplates || auxiliary.Template != null)
         {
             if(auxiliary.Template is not BitcoinTemplate auxiliaryCoin)
                 throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': Auxiliary pool '{auxiliary.Id}' must use the Bitcoin coin family", parent.Id);
-            if(!string.Equals(auxiliaryCoin.Symbol, "DOGE", StringComparison.OrdinalIgnoreCase))
-                throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': Auxiliary pool '{auxiliary.Id}' must use Dogecoin as the auxiliary chain", parent.Id);
+            if(string.IsNullOrWhiteSpace(auxiliaryCoin.Symbol))
+                throw new TrustedPoolStartupException($"Merged-mining parent pool '{parent.Id}': Auxiliary pool '{auxiliary.Id}' must define a symbol", parent.Id);
         }
 
         if(string.IsNullOrWhiteSpace(auxiliary.Address))
@@ -52,9 +51,6 @@ internal static class MergedMiningPayoutPolicy
             throw new PoolStartupException($"Merged-mining parent pool '{parent.Id}': Auxiliary pool '{auxiliary.Id}' requires a daemon endpoint", parent.Id);
         if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.AddressParameter))
             throw new PoolStartupException($"Merged-mining parent pool '{parent.Id}': mergedMining.addressParameter must not be 'd' or contain ';' or '='", parent.Id);
-        if(auxiliary.PaymentProcessing.PayoutScheme != PayoutScheme.SOLO && !merged.RequireAuxAddress)
-            throw new PoolStartupException($"Merged-mining parent pool '{parent.Id}': For pooled auxiliary accounting, mergedMining.requireAuxAddress must be true so every accepted proof has a payout beneficiary", parent.Id);
-
         return auxiliary;
     }
 

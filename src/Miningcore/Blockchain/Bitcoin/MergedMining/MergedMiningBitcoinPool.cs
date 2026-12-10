@@ -109,7 +109,12 @@ public class MergedMiningBitcoinPool : BitcoinPool
         if(context is not MergedMiningBitcoinWorkerContext mergedContext)
             throw new InvalidOperationException("Merged-mining worker context is not configured");
 
-        mergedContext.AuxiliaryMiner = auxiliaryAddress;
+        // Missing child payout parameters opt out to the pool's configured wallet. We still
+        // submit auxiliary candidates and credit the pool wallet, so those rewards remain
+        // available to the operator instead of being discarded.
+        mergedContext.AuxiliaryMiner = string.IsNullOrWhiteSpace(auxiliaryAddress)
+            ? auxiliaryPoolConfig.Address
+            : auxiliaryAddress;
         return true;
     }
 
