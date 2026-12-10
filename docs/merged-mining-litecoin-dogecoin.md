@@ -150,10 +150,9 @@ When `requireAuxAddress` is true:
 The cache is not persisted and is empty after restart. Keep the Dogecoin pool enabled so its normal
 classifier, maturity checks and payout processor can handle auxiliary blocks.
 
-When `requireAuxAddress` is false, a worker that omits `doge=` mines Litecoin only. This is allowed
-only when Dogecoin is SOLO. Miningcore does not submit an otherwise qualifying DOGE candidate or
-credit a fallback address. Pooled Dogecoin accounting refuses this configuration at startup because
-accepted unattributed work would create an unowned liability.
+When `requireAuxAddress` is false, a worker that omits `doge=` still contributes to Dogecoin work;
+Miningcore credits the Dogecoin pool wallet for those shares and candidates. This supports both
+SOLO and pooled child accounting without assigning rewards to an unknown miner.
 
 ### Pool configuration safeguards
 

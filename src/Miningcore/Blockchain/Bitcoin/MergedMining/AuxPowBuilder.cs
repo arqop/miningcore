@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Linq;
 using Miningcore.Extensions;
 
 namespace Miningcore.Blockchain.Bitcoin.MergedMining;
@@ -31,12 +32,157 @@ internal static class AuxPowBuilder
         return result;
     }
 
+    public static byte[] BuildCoinbaseCommitment(string firstHash, int firstChainId,
+        string secondHash, int secondChainId)
+    {
+        var proof = BuildChainProofs(firstHash, firstChainId, secondHash, secondChainId);
+        var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
+        var offset = 0;
+        MergedMiningHeader.CopyTo(result, offset);
+        offset += MergedMiningHeader.Length;
+        proof.Root.CopyTo(result, offset);
+        offset += proof.Root.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 2);
+        offset += sizeof(uint);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
+        return result;
+    }
+
+    public static byte[] BuildCoinbaseCommitment(string firstHash, int firstChainId,
+        string secondHash, int secondChainId, string thirdHash, int thirdChainId)
+    {
+        var proof = BuildChainProofs(firstHash, firstChainId, secondHash, secondChainId,
+            thirdHash, thirdChainId);
+        var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
+        var offset = 0;
+        MergedMiningHeader.CopyTo(result, offset);
+        offset += MergedMiningHeader.Length;
+        proof.Root.CopyTo(result, offset);
+        offset += proof.Root.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 4);
+        offset += sizeof(uint);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
+        return result;
+    }
+
+    public static (byte[] Root, byte[][] FirstBranch, int FirstIndex, byte[][] SecondBranch, int SecondIndex)
+        BuildChainProofs(string firstHash, int firstChainId, string secondHash, int secondChainId)
+    {
+        if(string.IsNullOrEmpty(firstHash) || firstHash.Length != 64 ||
+           string.IsNullOrEmpty(secondHash) || secondHash.Length != 64)
+            throw new ArgumentException("Auxiliary block hashes must contain exactly 32 bytes");
+        if(firstChainId == secondChainId)
+            throw new ArgumentException("Auxiliary chains must have different chain IDs");
+
+        const uint nonce = 0;
+        const int height = 1;
+        var firstIndex = GetExpectedIndex(nonce, (uint) firstChainId, height);
+        var secondIndex = GetExpectedIndex(nonce, (uint) secondChainId, height);
+        if(firstIndex == secondIndex)
+            throw new InvalidOperationException("Auxiliary chain IDs collide in the two-chain AuxPoW tree");
+
+        var first = firstHash.HexToByteArray();
+        var second = secondHash.HexToByteArray();
+        var leaves = new byte[2][];
+        leaves[firstIndex] = first;
+        leaves[secondIndex] = second;
+        var root = DoubleSha256(leaves[0].Concat(leaves[1]).ToArray());
+        return (root,
+            new[] { leaves[1 - firstIndex] }, firstIndex,
+            new[] { leaves[1 - secondIndex] }, secondIndex);
+    }
+
+    public static (byte[] Root, byte[][] FirstBranch, int FirstIndex,
+        byte[][] SecondBranch, int SecondIndex, byte[][] ThirdBranch, int ThirdIndex)
+        BuildChainProofs(string firstHash, int firstChainId, string secondHash,
+            int secondChainId, string thirdHash, int thirdChainId)
+    {
+        var hashes = new[] { firstHash, secondHash, thirdHash };
+        if(hashes.Any(hash => string.IsNullOrEmpty(hash) || hash.Length != 64))
+            throw new ArgumentException("Auxiliary block hashes must contain exactly 32 bytes");
+        var chainIds = new[] { firstChainId, secondChainId, thirdChainId };
+        if(chainIds.Distinct().Count() != chainIds.Length)
+            throw new ArgumentException("Auxiliary chains must have different chain IDs");
+
+        const uint nonce = 0;
+        const int height = 2;
+        var indices = chainIds.Select(chainId =>
+            GetExpectedIndex(nonce, (uint) chainId, height)).ToArray();
+        if(indices.Distinct().Count() != indices.Length)
+            throw new InvalidOperationException("Auxiliary chain IDs collide in the four-leaf AuxPoW tree");
+
+        var leaves = Enumerable.Range(0, 4).Select(_ => new byte[32]).ToArray();
+        for(var i = 0; i < hashes.Length; i++)
+            leaves[indices[i]] = hashes[i].HexToByteArray();
+        var level1 = new[]
+        {
+            DoubleSha256(leaves[0].Concat(leaves[1]).ToArray()),
+            DoubleSha256(leaves[2].Concat(leaves[3]).ToArray()),
+        };
+        var root = DoubleSha256(level1[0].Concat(level1[1]).ToArray());
+        byte[][] BranchFor(int index) => new[]
+        {
+            leaves[index ^ 1],
+            level1[(index >> 1) ^ 1],
+        };
+        return (root,
+            BranchFor(indices[0]), indices[0],
+            BranchFor(indices[1]), indices[1],
+            BranchFor(indices[2]), indices[2]);
+    }
+
+    public static byte[] BuildCoinbaseCommitment(string firstHash, int firstChainId, string secondHash, int secondChainId, string thirdHash, int thirdChainId, string fourthHash, int fourthChainId)
+    {
+        var proof = BuildChainProofs(firstHash, firstChainId, secondHash, secondChainId, thirdHash, thirdChainId, fourthHash, fourthChainId);
+        var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
+        var offset = 0;
+        MergedMiningHeader.CopyTo(result, offset); offset += MergedMiningHeader.Length;
+        proof.Root.CopyTo(result, offset); offset += proof.Root.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 8); offset += sizeof(uint);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
+        return result;
+    }
+
+    public static (byte[] Root, byte[][] FirstBranch, int FirstIndex, byte[][] SecondBranch, int SecondIndex, byte[][] ThirdBranch, int ThirdIndex, byte[][] FourthBranch, int FourthIndex)
+        BuildChainProofs(string firstHash, int firstChainId, string secondHash, int secondChainId, string thirdHash, int thirdChainId, string fourthHash, int fourthChainId)
+    {
+        var hashes = new[] { firstHash, secondHash, thirdHash, fourthHash };
+        if(hashes.Any(hash => string.IsNullOrEmpty(hash) || hash.Length != 64)) throw new ArgumentException("Auxiliary block hashes must contain exactly 32 bytes");
+        var ids = new[] { firstChainId, secondChainId, thirdChainId, fourthChainId };
+        if(ids.Distinct().Count() != ids.Length) throw new ArgumentException("Auxiliary chains must have different chain IDs");
+        const uint nonce = 0; const int height = 3;
+        var indices = ids.Select(id => GetExpectedIndex(nonce, (uint) id, height)).ToArray();
+        if(indices.Distinct().Count() != indices.Length) throw new InvalidOperationException("Auxiliary chain IDs collide in the eight-leaf AuxPoW tree");
+        var leaves = Enumerable.Range(0, 8).Select(_ => new byte[32]).ToArray();
+        for(var i = 0; i < hashes.Length; i++) leaves[indices[i]] = hashes[i].HexToByteArray();
+        var level1 = Enumerable.Range(0, 4).Select(i => DoubleSha256(leaves[i*2].Concat(leaves[i*2+1]).ToArray())).ToArray();
+        var level2 = Enumerable.Range(0, 2).Select(i => DoubleSha256(level1[i*2].Concat(level1[i*2+1]).ToArray())).ToArray();
+        var root = DoubleSha256(level2[0].Concat(level2[1]).ToArray());
+        byte[][] Branch(int index) => new[] { leaves[index ^ 1], level1[(index >> 1) ^ 1], level2[(index >> 2) ^ 1] };
+        return (root, Branch(indices[0]), indices[0], Branch(indices[1]), indices[1], Branch(indices[2]), indices[2], Branch(indices[3]), indices[3]);
+    }
+
+    private static int GetExpectedIndex(uint nonce, uint chainId, int height)
+    {
+        uint rand = nonce;
+        rand = rand * 1103515245 + 12345;
+        rand += chainId;
+        rand = rand * 1103515245 + 12345;
+        return (int) (rand % (1u << height));
+    }
+
     public static byte[] BuildAuxPow(byte[] parentCoinbase, IReadOnlyCollection<byte[]> parentMerkleBranch,
         byte[] parentHeader)
+        => BuildAuxPow(parentCoinbase, parentMerkleBranch, parentHeader,
+            Array.Empty<byte[]>(), 0);
+
+    public static byte[] BuildAuxPow(byte[] parentCoinbase, IReadOnlyCollection<byte[]> parentMerkleBranch,
+        byte[] parentHeader, IReadOnlyCollection<byte[]> chainMerkleBranch, int chainIndex)
     {
         ArgumentNullException.ThrowIfNull(parentCoinbase);
         ArgumentNullException.ThrowIfNull(parentMerkleBranch);
         ArgumentNullException.ThrowIfNull(parentHeader);
+        ArgumentNullException.ThrowIfNull(chainMerkleBranch);
 
         if(parentHeader.Length != 80)
             throw new ArgumentException("Parent block header must contain exactly 80 bytes", nameof(parentHeader));
@@ -45,6 +191,11 @@ internal static class AuxPowBuilder
         {
             if(step is not { Length: 32 })
                 throw new ArgumentException("Every parent merkle branch step must contain exactly 32 bytes", nameof(parentMerkleBranch));
+        }
+        foreach(var step in chainMerkleBranch)
+        {
+            if(step is not { Length: 32 })
+                throw new ArgumentException("Every chain merkle branch step must contain exactly 32 bytes", nameof(chainMerkleBranch));
         }
 
         using var stream = new MemoryStream();
@@ -62,10 +213,11 @@ internal static class AuxPowBuilder
             stream.Write(step);
         WriteInt32(stream, 0);
 
-        // CAuxPow::vChainMerkleBranch and nChainIndex. A single auxiliary chain
-        // requires no chain branch and always occupies index zero.
-        WriteCompactSize(stream, 0);
-        WriteInt32(stream, 0);
+        // CAuxPow::vChainMerkleBranch and nChainIndex.
+        WriteCompactSize(stream, (ulong) chainMerkleBranch.Count);
+        foreach(var step in chainMerkleBranch)
+            stream.Write(step);
+        WriteInt32(stream, chainIndex);
 
         // CAuxPow::parentBlock (CPureBlockHeader)
         stream.Write(parentHeader);

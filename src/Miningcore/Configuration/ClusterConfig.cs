@@ -89,6 +89,13 @@ public abstract partial class CoinTemplate
     public string CanonicalName { get; set; }
 
     /// <summary>
+    /// Target seconds between proof-of-work blocks, used to estimate network
+    /// hashrate when the daemon does not expose it over RPC.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? NetworkHashrateTargetBlockTime { get; set; }
+
+    /// <summary>
     /// Trade Symbol
     /// </summary>
     [JsonProperty(Order = -9)]
@@ -350,6 +357,10 @@ public partial class BitcoinTemplate : CoinTemplate
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool HasMWEB { get; set; }
+
+    /// <summary>Serialize Zetacoin's empty PoW block-signature vector.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool HasEmptyBlockSignature { get; set; }
 
     /// <summary>
     /// Use the legacy Bitcoin RPC surface when the daemon predates
@@ -1533,6 +1544,12 @@ public partial class PoolConfig
     public string Coin { get; set; }
 
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// This Bitcoin-family pool exists only for merged-mining payout accounting.
+    /// It starts no independent Stratum job manager or listener.
+    /// </summary>
+    public bool AuxiliaryOnly { get; set; }
 
     [Required]
     public Dictionary<int, PoolEndpoint> Ports { get; set; }

@@ -33,6 +33,10 @@ public class MergedMiningBitcoinPool : BitcoinPool
     }
 
     private MergedMiningConfig mergedMiningConfig;
+    private PoolConfig auxiliaryPoolConfig;
+    private PoolConfig secondaryAuxiliaryPoolConfig;
+    private PoolConfig tertiaryAuxiliaryPoolConfig;
+    private PoolConfig quaternaryAuxiliaryPoolConfig;
 
     private bool MergedMiningEnabled => mergedMiningConfig?.Enabled == true;
 
@@ -55,6 +59,10 @@ public class MergedMiningBitcoinPool : BitcoinPool
     public override void Configure(PoolConfig pc, ClusterConfig cc)
     {
         mergedMiningConfig = MergedMiningConfigLoader.GetNormalizedConfig(pc);
+        auxiliaryPoolConfig = MergedMiningPayoutPolicy.Validate(pc, cc, requireAssignedTemplates: false);
+        secondaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateSecondary(pc, cc);
+        tertiaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateTertiary(pc, cc);
+        quaternaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuaternary(pc, cc);
         base.Configure(pc, cc);
     }
 
@@ -80,11 +88,30 @@ public class MergedMiningBitcoinPool : BitcoinPool
 
         var auxiliaryAddress = MergedMiningPasswordParser.GetValue(password,
             mergedMiningConfig.AddressParameter);
+        var secondaryAuxiliaryAddress = secondaryAuxiliaryPoolConfig == null
+            ? null
+            : MergedMiningPasswordParser.GetValue(password,
+                mergedMiningConfig.SecondaryAddressParameter);
+        var tertiaryAuxiliaryAddress = tertiaryAuxiliaryPoolConfig == null
+            ? null
+            : MergedMiningPasswordParser.GetValue(password,
+                mergedMiningConfig.TertiaryAddressParameter);
+        var quaternaryAuxiliaryAddress = quaternaryAuxiliaryPoolConfig == null
+            ? null
+            : MergedMiningPasswordParser.GetValue(password,
+                mergedMiningConfig.QuaternaryAddressParameter);
 
-        if(string.IsNullOrWhiteSpace(auxiliaryAddress) && mergedMiningConfig.RequireAuxAddress)
+        if(string.IsNullOrWhiteSpace(auxiliaryAddress))
         {
-            PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
-            return false;
+            if(mergedMiningConfig.RequireAuxAddress)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
+                return false;
+            }
+
+            // Treat an omitted child address as an opt-out: keep mining the child, but
+            // attribute its rewards to the pool wallet.
+            auxiliaryAddress = auxiliaryPoolConfig.Address;
         }
 
         if(!string.IsNullOrWhiteSpace(auxiliaryAddress))
@@ -109,17 +136,74 @@ public class MergedMiningBitcoinPool : BitcoinPool
         if(context is not MergedMiningBitcoinWorkerContext mergedContext)
             throw new InvalidOperationException("Merged-mining worker context is not configured");
 
-        // Missing child payout parameters opt out to the pool's configured wallet. We still
-        // submit auxiliary candidates and credit the pool wallet, so those rewards remain
-        // available to the operator instead of being discarded.
-        mergedContext.AuxiliaryMiner = string.IsNullOrWhiteSpace(auxiliaryAddress)
-            ? auxiliaryPoolConfig.Address
-            : auxiliaryAddress;
+        mergedContext.AuxiliaryMiner = auxiliaryAddress;
+        if(secondaryAuxiliaryPoolConfig != null)
+        {
+            if(string.IsNullOrWhiteSpace(secondaryAuxiliaryAddress))
+                secondaryAuxiliaryAddress = secondaryAuxiliaryPoolConfig.Address;
+
+            var secondaryValidation = await mergedManager.ValidateSecondaryAuxiliaryAddressAsync(
+                secondaryAuxiliaryAddress, ct);
+            if(secondaryValidation == AuxiliaryAddressValidation.Invalid)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Invalid,
+                    mergedMiningConfig.SecondaryAuxPoolId);
+                return false;
+            }
+            if(secondaryValidation == AuxiliaryAddressValidation.Unavailable)
+            {
+                PublishAttributionRejection(
+                    MergedMiningAttributionRejection.ValidationUnavailable,
+                    mergedMiningConfig.SecondaryAuxPoolId);
+                throw new StratumException(StratumError.Other,
+                    "secondary auxiliary payout-address validation is temporarily unavailable");
+            }
+            mergedContext.SecondaryAuxiliaryMiner = secondaryAuxiliaryAddress;
+        }
+        if(tertiaryAuxiliaryPoolConfig != null)
+        {
+            if(string.IsNullOrWhiteSpace(tertiaryAuxiliaryAddress))
+                tertiaryAuxiliaryAddress = tertiaryAuxiliaryPoolConfig.Address;
+            var tertiaryValidation = await mergedManager.ValidateTertiaryAuxiliaryAddressAsync(
+                tertiaryAuxiliaryAddress, ct);
+            if(tertiaryValidation == AuxiliaryAddressValidation.Invalid)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Invalid,
+                    mergedMiningConfig.TertiaryAuxPoolId);
+                return false;
+            }
+            if(tertiaryValidation == AuxiliaryAddressValidation.Unavailable)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.ValidationUnavailable,
+                    mergedMiningConfig.TertiaryAuxPoolId);
+                throw new StratumException(StratumError.Other,
+                    "tertiary auxiliary payout-address validation is temporarily unavailable");
+            }
+            mergedContext.TertiaryAuxiliaryMiner = tertiaryAuxiliaryAddress;
+        }
+        if(quaternaryAuxiliaryPoolConfig != null)
+        {
+            if(string.IsNullOrWhiteSpace(quaternaryAuxiliaryAddress))
+                quaternaryAuxiliaryAddress = quaternaryAuxiliaryPoolConfig.Address;
+            var validation = await mergedManager.ValidateQuaternaryAuxiliaryAddressAsync(quaternaryAuxiliaryAddress, ct);
+            if(validation == AuxiliaryAddressValidation.Invalid)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Invalid, mergedMiningConfig.QuaternaryAuxPoolId);
+                return false;
+            }
+            if(validation == AuxiliaryAddressValidation.Unavailable)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.ValidationUnavailable, mergedMiningConfig.QuaternaryAuxPoolId);
+                throw new StratumException(StratumError.Other, "quaternary auxiliary payout-address validation is temporarily unavailable");
+            }
+            mergedContext.QuaternaryAuxiliaryMiner = quaternaryAuxiliaryAddress;
+        }
+
         return true;
     }
 
     private void PublishAttributionRejection(
-        MergedMiningAttributionRejection reason) =>
+        MergedMiningAttributionRejection reason, string auxPoolId = null) =>
         messageBus.SendMessage(new MergedMiningAttributionRejectedTelemetryEvent(
-            poolConfig.Id, mergedMiningConfig.AuxPoolId, reason));
+            poolConfig.Id, auxPoolId ?? mergedMiningConfig.AuxPoolId, reason));
 }

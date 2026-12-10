@@ -34,10 +34,12 @@ public partial class WalletPayoutControlIntegrationTests
                 ShareRelay = new() { PublishUrl = url },
             }, sender);
             await relay.StartAsync(CancellationToken.None);
-            Share NewShare(string worker) => new()
+            const int payloadBytes = 16 * 1024;
+            var congestionPayload = new string('a', payloadBytes);
+            Share NewShare(string worker, string userAgent = "relay-loss-fixture") => new()
             {
                 PoolId = config.Pools[0].Id, Miner = "native-loss-miner", Worker = worker,
-                UserAgent = new string('a', 256), IpAddress = "127.0.0.1", Created = DateTime.UtcNow,
+                UserAgent = userAgent, IpAddress = "127.0.0.1", Created = DateTime.UtcNow,
                 Difficulty = 1, NetworkDifficulty = 100, BlockHeight = 100,
             };
             async Task Send(string worker)
@@ -81,11 +83,11 @@ public partial class WalletPayoutControlIntegrationTests
                 await Send("block");
                 Assert.True(blocked.Wait(TimeSpan.FromSeconds(10)));
                 const int offered = 10_000;
-                // Controlled application-side stall allows the poller queue,
-                // native HWM and TCP buffers to fill; managed queue stays drained.
+                // The stalled receiver cannot drain the socket. Use enough bytes
+                // to fill autotuned TCP buffers as well as the native message queues.
                 for(var i = 0; i < offered; i++)
                 {
-                    sender.SendMessage(NewShare("congested-" + i));
+                    sender.SendMessage(NewShare("congested-" + i, congestionPayload));
                     if(i % 64 == 63)
                         await Until(() => Task.FromResult(relay.NativeSendCount == relay.AcceptedCount), 10);
                 }
@@ -110,7 +112,7 @@ public partial class WalletPayoutControlIntegrationTests
                 Assert.Equal(persisted, await db.Admin.ExecuteScalarAsync<int>("SELECT count(DISTINCT worker) FROM shares WHERE worker LIKE 'congested-%'"));
                 Assert.Equal(0, recording.Recorder.PersistenceQueueOverflowCount);
                 Assert.False(recording.Coordinator.IsFailStopRequested);
-                output.WriteLine($"{scheme}: disconnected accepted/native=32, persisted=0; stalled receiver offered={offered}, durable unique rows={persisted}, missing={offered - persisted}; 256-byte user agent, native HWM=128, managed rejections=0.");
+                output.WriteLine($"{scheme}: disconnected accepted/native=32, persisted=0; stalled receiver offered={offered}, durable unique rows={persisted}, missing={offered - persisted}; {payloadBytes}-byte congestion user agent, native HWM=128, managed rejections=0.");
             }
             finally
             {

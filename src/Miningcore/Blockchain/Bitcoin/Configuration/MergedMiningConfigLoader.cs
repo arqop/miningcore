@@ -20,6 +20,14 @@ internal static class MergedMiningConfigLoader
             ? "doge"
             : result.AddressParameter.Trim();
 
+        result.AuxiliarySymbol = string.IsNullOrWhiteSpace(result.AuxiliarySymbol)
+            ? result.LegacyGetAuxBlock ? "IXC" : "DOGE"
+            : result.AuxiliarySymbol.Trim();
+
+        result.SecondaryAddressParameter = string.IsNullOrWhiteSpace(result.SecondaryAddressParameter)
+            ? "trc"
+            : result.SecondaryAddressParameter.Trim();
+
         if(result.AuxiliaryTemplatePollTimeoutMs <= 0)
             result.AuxiliaryTemplatePollTimeoutMs = 500;
 

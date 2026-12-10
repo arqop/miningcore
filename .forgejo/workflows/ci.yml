@@ -1,0 +1,149 @@
+name: Test and build Miningcore
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: miningcore-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOCKER_TLS_CERTDIR: ""
+  DOCKER_HOST: tcp://172.17.0.1:2375
+
+jobs:
+  test-and-build:
+    name: Test with PostgreSQL 17 and build Linux image
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: docker-registry.trcjr.xyz/infrastructure/trcjr-xyz-cicd-runner:latest
+      options: --user root
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI_INSTANCE: miningcore-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Cold runners can spend more than seven minutes unpacking build dependencies.
+      MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS: '1200'
+      REGISTRY: ${{ vars.REGISTRY || 'git.trcjr.xyz' }}
+
+    steps:
+      - name: Check out source
+        uses: https://git.trcjr.xyz/actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: https://git.trcjr.xyz/docker/setup-buildx-action@v4.4.1
+        with:
+          # Store build output directly in the runner's Docker image store.
+          driver: docker
+
+      - name: Build test environment
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --target builder \
+            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS \
+            --tag "$CI_INSTANCE:builder" .
+
+      - name: Run Miningcore tests with isolated PostgreSQL
+        run: |
+          set -euo pipefail
+          network="$CI_INSTANCE-test"
+          database="$CI_INSTANCE-db"
+          cleanup() {
+            docker rm -f "$CI_INSTANCE-tests" "$database" >/dev/null 2>&1 || true
+            docker network rm "$network" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker network create "$network"
+          docker run --detach --name "$database" --network "$network" --network-alias postgres \
+            --tmpfs /var/lib/postgresql/data \
+            --env POSTGRES_DB=miningcore_tests --env POSTGRES_USER=miningcore \
+            --env POSTGRES_PASSWORD=miningcore-test postgres:17
+
+          # Check TCP so the entrypoint's temporary initialization server cannot
+          # satisfy readiness before PostgreSQL accepts container connections.
+          for attempt in {1..60}; do
+            if docker exec "$database" pg_isready -h 127.0.0.1 -U miningcore -d miningcore_tests; then
+              break
+            fi
+            if [[ "$attempt" == 60 ]]; then
+              docker logs "$database"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          docker run --rm --init --name "$CI_INSTANCE-tests" --network "$network" \
+            --workdir /app \
+            --env 'MININGCORE_TEST_POSTGRES=Host=postgres;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests' \
+            --env LD_LIBRARY_PATH=/app/build \
+            --entrypoint bash "$CI_INSTANCE:builder" -euo pipefail -c '
+              # The builder already compiled Miningcore and its native libraries.
+              dotnet build src/Miningcore.Tests.ProcessHost/Miningcore.Tests.ProcessHost.csproj \
+                --configuration Release --no-dependencies
+              test_project=src/Miningcore.Tests/Miningcore.Tests.csproj
+              dotnet build "$test_project" --configuration Release --no-dependencies
+              cmp /app/build/Miningcore.dll /app/src/Miningcore.Tests/bin/Release/net10.0/Miningcore.dll
+              dotnet test "$test_project" --configuration Release --no-build --verbosity normal
+            '
+
+      - name: Build and smoke-test runtime image
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --target runtime \
+            --build-arg MININGCORE_CONTAINER_APT_TIMEOUT_SECONDS \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --tag "$CI_INSTANCE:runtime" .
+          docker run --rm "$CI_INSTANCE:runtime" --version
+
+      - name: Publish tested image to Forgejo
+        if: github.event_name != 'pull_request'
+        env:
+          REGISTRY_USER: ${{ vars.CONTAINER_REGISTRY_USERNAME || github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.CONTAINER_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${REGISTRY_TOKEN:?Set the Forgejo Actions secret CONTAINER_REGISTRY_TOKEN}"
+          image="$REGISTRY/${GITHUB_REPOSITORY,,}"
+          commit_tag="sha-$(git rev-parse HEAD)"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          published_ref=
+          cleanup() {
+            if [[ -n "$published_ref" ]]; then
+              docker image rm "$published_ref" >/dev/null 2>&1 || true
+            fi
+            rm -rf "$DOCKER_CONFIG"
+          }
+          trap cleanup EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin
+
+          tags=("$commit_tag")
+          case "$GITHUB_REF" in
+            refs/heads/develop) tags+=(develop) ;;
+            refs/heads/main) tags+=(latest) ;;
+          esac
+          for tag in "${tags[@]}"; do
+            published_ref="$image:$tag"
+            docker tag "$CI_INSTANCE:runtime" "$published_ref"
+            docker push "$published_ref"
+            docker image rm "$published_ref" >/dev/null
+            published_ref=
+          done
+
+      - name: Clean up job containers and local image tags
+        if: always()
+        run: |
+          docker rm -f "$CI_INSTANCE-tests" "$CI_INSTANCE-db" >/dev/null 2>&1 || true
+          docker network rm "$CI_INSTANCE-test" >/dev/null 2>&1 || true
+          docker image rm "$CI_INSTANCE:builder" "$CI_INSTANCE:runtime" >/dev/null 2>&1 || true

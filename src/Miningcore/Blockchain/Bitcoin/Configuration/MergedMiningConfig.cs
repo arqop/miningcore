@@ -15,6 +15,27 @@ public class MergedMiningConfig
     /// </summary>
     public string AuxPoolId { get; set; }
 
+    /// <summary>Expected auxiliary coin symbol for daemon/template preflight.</summary>
+    public string AuxiliarySymbol { get; set; }
+
+    /// <summary>Optional expected chain ID returned by legacy getauxblock.</summary>
+    public int? AuxiliaryChainId { get; set; } = 3;
+
+    /// <summary>Optional second AuxPoW child included in the same parent job.</summary>
+    public string SecondaryAuxPoolId { get; set; }
+    public string SecondaryAddressParameter { get; set; } = "trc";
+    public string SecondaryAuxiliarySymbol { get; set; } = "TRC";
+    public int? SecondaryAuxiliaryChainId { get; set; } = 50;
+    public string TertiaryAuxPoolId { get; set; }
+    public string TertiaryAddressParameter { get; set; } = "uno";
+    public string TertiaryAuxiliarySymbol { get; set; } = "UNO";
+    public int? TertiaryAuxiliaryChainId { get; set; } = 117;
+    public string QuaternaryAuxPoolId { get; set; }
+    public string QuaternaryAddressParameter { get; set; } = "nmc";
+    public string QuaternaryAuxiliarySymbol { get; set; } = "NMC";
+    public int? QuaternaryAuxiliaryChainId { get; set; } = 1;
+    public bool QuaternaryLegacyGetAuxBlock { get; set; }
+
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
     /// Example: d=65536;mydoge=MYDOGE_ADDRESS
@@ -23,10 +44,15 @@ public class MergedMiningConfig
 
     /// <summary>
     /// Require every authorised worker to provide a valid auxiliary payout address.
-    /// When disabled, workers without an auxiliary address still mine the parent chain,
-    /// but auxiliary block candidates are not submitted because they cannot be credited.
+    /// When disabled, missing addresses are attributed to the auxiliary pool wallet.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
+
+    /// <summary>
+    /// Use the legacy wallet-backed getauxblock RPC for template creation
+    /// and block submission instead of createauxblock/submitauxblock.
+    /// </summary>
+    public bool LegacyGetAuxBlock { get; set; }
 
     /// <summary>
     /// Timeout in milliseconds for recurring auxiliary template refreshes after startup.

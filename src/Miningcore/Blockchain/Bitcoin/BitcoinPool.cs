@@ -1,4 +1,5 @@
 using Miningcore.Rpc;
+using Miningcore.Blockchain.Bitcoin.DaemonResponses;
 using System.Globalization;
 using System.Collections.Concurrent;
 using System.Reactive;
@@ -43,6 +44,7 @@ public class BitcoinPool : PoolBase
     }
 
     protected BitcoinJobManager manager;
+    private RpcClient auxiliaryRpc;
     private async Task NotifyAssignedDifficultyAsync(StratumConnection connection)
     {
         var context = connection.ContextAs<BitcoinWorkerContext>();
@@ -961,6 +963,9 @@ public class BitcoinPool : PoolBase
         coin = pc.Template.As<BitcoinTemplate>();
         base.Configure(pc, cc);
 
+        if(pc.AuxiliaryOnly)
+            auxiliaryRpc = new RpcClient(pc.Daemons.First(), serializerSettings, messageBus, pc.Id);
+
         if(UsesUnauditedDefaultVersionRolling(coin))
         {
             logger.Warn(() => $"Pool '{pc.Id}' coin template '{pc.Coin}' " +
@@ -978,6 +983,12 @@ public class BitcoinPool : PoolBase
 
     protected override async Task SetupJobManager(CancellationToken ct)
     {
+        if(poolConfig.AuxiliaryOnly)
+        {
+            logger.Info(() => "Auxiliary-only pool: standalone job manager disabled");
+            return;
+        }
+
         manager = ctx.Resolve<BitcoinJobManager>(
             new TypedParameter(typeof(IExtraNonceProvider), new BitcoinExtraNonceProvider(poolConfig.Id, clusterConfig.InstanceId)));
 
@@ -1014,7 +1025,67 @@ public class BitcoinPool : PoolBase
     {
         await base.InitStatsAsync(ct);
 
-        blockchainStats = manager.BlockchainStats;
+        if(poolConfig.AuxiliaryOnly)
+        {
+            blockchainStats ??= new BlockchainStats();
+            blockchainStats.NetworkType = "Auxiliary";
+            blockchainStats.RewardType = "POW";
+
+            // Auxiliary-only pools do not run a block-template job manager, so
+            // poll their own daemon for chain statistics instead.
+            await UpdateAuxiliaryNetworkStatsAsync(ct);
+            disposables.Add(Observable.Interval(TimeSpan.FromMinutes(1))
+                .SelectMany(_ => Observable.FromAsync(() => UpdateAuxiliaryNetworkStatsAsync(CancellationToken.None)))
+                .Subscribe(_ => { }, ex => RpcConsumerDiagnostics.Write(logger,
+                    NLog.LogLevel.Warn, "BitcoinPool.AuxiliaryNetworkStats", failure: ex)));
+        }
+        else
+            blockchainStats = manager.BlockchainStats;
+    }
+
+    private async Task UpdateAuxiliaryNetworkStatsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var results = await auxiliaryRpc.ExecuteBatchAsync(logger, ct,
+                new RpcRequest(BitcoinCommands.GetMiningInfo),
+                new RpcRequest(BitcoinCommands.GetNetworkInfo),
+                new RpcRequest(BitcoinCommands.GetNetworkHashPS));
+
+            if(results[0].Error == null && results[0].Response != null)
+            {
+                var miningInfo = results[0].Response.ToObject<MiningInfo>();
+                if(miningInfo != null)
+                {
+                    if(double.IsFinite(miningInfo.NetworkHashps) && miningInfo.NetworkHashps > 0)
+                        blockchainStats.NetworkHashrate = miningInfo.NetworkHashps;
+                    if(double.IsFinite(miningInfo.Difficulty) && miningInfo.Difficulty > 0)
+                        blockchainStats.NetworkDifficulty = miningInfo.Difficulty;
+                    if(miningInfo.Blocks > 0)
+                        blockchainStats.BlockHeight = (ulong) miningInfo.Blocks;
+                }
+            }
+
+            if(blockchainStats.NetworkHashrate <= 0 && results[2].Error == null &&
+               results[2].Response != null)
+            {
+                var networkHashrate = results[2].Response.Value<double>();
+                if(double.IsFinite(networkHashrate) && networkHashrate > 0)
+                    blockchainStats.NetworkHashrate = networkHashrate;
+            }
+
+            if(results[1].Error == null && results[1].Response != null)
+            {
+                var networkInfo = results[1].Response.ToObject<NetworkInfo>();
+                if(networkInfo != null)
+                    blockchainStats.ConnectedPeers = networkInfo.Connections;
+            }
+        }
+        catch(Exception ex)
+        {
+            RpcConsumerDiagnostics.Write(logger, NLog.LogLevel.Warn,
+                "BitcoinPool.UpdateAuxiliaryNetworkStats", failure: ex);
+        }
     }
 
     protected override WorkerContextBase CreateWorkerContext()

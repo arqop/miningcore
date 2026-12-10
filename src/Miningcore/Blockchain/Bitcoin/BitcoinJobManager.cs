@@ -241,6 +241,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
                     BlockchainStats.LastNetworkBlockTime = clock.Now;
                     BlockchainStats.BlockHeight = blockTemplate.Height;
                     BlockchainStats.NetworkDifficulty = job.Difficulty;
+                    UpdateNetworkHashrateFromDifficulty();
                     BlockchainStats.NextNetworkTarget = blockTemplate.Target;
                     BlockchainStats.NextNetworkBits = blockTemplate.Bits;
                 }

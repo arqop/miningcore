@@ -539,8 +539,9 @@ public class BitcoinJob
             bs.ReadWrite(coinbase);
             bs.ReadWrite(rawTransactionBuffer);
 
-            // POS coins require a zero byte appended to block which the daemon replaces with the signature
-            if(isPoS)
+            // PoS coins require the daemon-replaced signature placeholder; Zetacoin's
+            // PoW block format also includes an empty vchBlockSig vector.
+            if(isPoS || coin.HasEmptyBlockSignature)
                 bs.ReadWrite((byte) 0);
 
             // MWEB-capable daemons require the client rule before activation but only
