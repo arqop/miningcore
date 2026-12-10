@@ -4510,6 +4510,7 @@
         "name": "Zetacoin",
         "canonicalName": "Zetacoin",
         "symbol": "ZET",
+        "hasEmptyBlockSignature": true,
         "networkHashrateTargetBlockTime": 30,
         "family": "bitcoin",
         "website": "https://zetacoin.io/",

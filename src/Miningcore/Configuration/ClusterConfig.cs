@@ -358,6 +358,10 @@ public partial class BitcoinTemplate : CoinTemplate
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool HasMWEB { get; set; }
 
+    /// <summary>Serialize Zetacoin's empty PoW block-signature vector.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool HasEmptyBlockSignature { get; set; }
+
     /// <summary>
     /// Use the legacy Bitcoin RPC surface when the daemon predates
     /// getblockchaininfo/getnetworkinfo.
