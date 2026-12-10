@@ -112,7 +112,7 @@ public partial class MergedMiningManagerReorgTests
     }
 
     [Fact]
-    public void Configure_NonSoloAuxiliaryRequiresAddressAttribution()
+    public void Configure_NonSoloAuxiliaryAllowsPoolWalletFallback()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new JsonSerializerSettings());
@@ -125,10 +125,7 @@ public partial class MergedMiningManagerReorgTests
         ((IDictionary<string, object>) parent.Extra["mergedMining"])
             ["requireAuxAddress"] = false;
 
-        var error = Assert.Throws<PoolStartupException>(() =>
-            manager.Configure(parent, cluster));
-
-        Assert.Contains("requireAuxAddress must be true", error.Message);
+        manager.Configure(parent, cluster);
     }
 
     [Theory]

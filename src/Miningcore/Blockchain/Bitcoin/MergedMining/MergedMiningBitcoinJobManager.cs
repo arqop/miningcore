@@ -150,12 +150,10 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             logger.Warn(() => $"Auxiliary pool '{auxiliaryPoolConfig.Id}' has {auxiliaryPoolConfig.Daemons.Length} daemon endpoints; merged mining uses only the first endpoint");
 
         if(!mergedMiningConfig.RequireAuxAddress)
-            logger.Warn(() => mergedMiningConfig.LegacyGetAuxBlock
-                ? $"Workers without an {mergedMiningConfig.AddressParameter} password address are credited to the {auxiliaryCoin.Name} pool treasury"
-                : "Merged mining allows workers without an auxiliary payout address");
+            logger.Info(() => $"Workers without an {mergedMiningConfig.AddressParameter} payout parameter are credited to the {auxiliaryCoin.Name} pool wallet");
 
-        // Parent ZMQ and Bitcoin Template Stream notifications do not report auxiliary-chain
-        // tip changes. Polling guarantees that a fresh Dogecoin template is broadcast independently.
+        // Parent notifications do not report auxiliary-chain tip changes. Polling ensures a
+        // fresh child template is broadcast independently.
         if(pc.BlockRefreshInterval <= 0)
             pc.BlockRefreshInterval = 1000;
 
@@ -719,8 +717,16 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
     protected virtual MergedMiningBitcoinJob CreateMergedMiningJob(BlockTemplate blockTemplate,
         AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,
-        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate) =>
-        CreateMergedMiningJobCore(blockTemplate, auxiliaryTemplate, secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate, quaternaryAuxiliaryTemplate);
+        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate)
+    {
+        if(tertiaryAuxiliaryTemplate == null && quaternaryAuxiliaryTemplate == null)
+            return CreateMergedMiningJob(blockTemplate, auxiliaryTemplate,
+                secondaryAuxiliaryTemplate);
+
+        return CreateMergedMiningJobCore(blockTemplate, auxiliaryTemplate,
+            secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate,
+            quaternaryAuxiliaryTemplate);
+    }
 
     private MergedMiningBitcoinJob CreateMergedMiningJobCore(BlockTemplate blockTemplate,
         AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,
@@ -1104,9 +1110,9 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             throw new InvalidDataException(
                 "Merged-mining templates require positive finite share multipliers");
 
-        // The supported LTC/DOGE contract has no auxiliary consensus deductions, so DOGE's raw
-        // coinbase value is its spendable pool reward basis. Any future #113 generalisation must
-        // supply a typed post-deduction basis rather than reusing this DOGE-specific assumption.
+        // AuxPoW child coins supported by this path account the full coinbase value. If a child
+        // chain introduces consensus deductions, its template contract must provide a post-
+        // deduction reward basis before it can use pooled accounting.
         var rewardSatoshis = result.AuxiliaryBlockTemplate.CoinbaseValue;
 
         if(rewardSatoshis <= 0 || rewardSatoshis != decimal.Truncate(rewardSatoshis) ||

@@ -109,11 +109,9 @@ public class MergedMiningBitcoinPool : BitcoinPool
                 return false;
             }
 
-            // Legacy getauxblock chains use the daemon wallet for block rewards.
-            // Attribute an omitted child address to the pool treasury so shares
-            // remain pool-owned instead of being redistributed.
-            if(mergedMiningConfig.LegacyGetAuxBlock)
-                auxiliaryAddress = auxiliaryPoolConfig.Address;
+            // Treat an omitted child address as an opt-out: keep mining the child, but
+            // attribute its rewards to the pool wallet.
+            auxiliaryAddress = auxiliaryPoolConfig.Address;
         }
 
         if(!string.IsNullOrWhiteSpace(auxiliaryAddress))

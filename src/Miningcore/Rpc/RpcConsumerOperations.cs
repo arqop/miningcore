@@ -82,6 +82,8 @@ internal static class RpcConsumerOperations
         "BitcoinPool.HandleJobPipelineFailure",
         "BitcoinPool.OnRequestAsync",
         "BitcoinPool.OnSubmitAsync",
+        "BitcoinPool.AuxiliaryNetworkStats",
+        "BitcoinPool.UpdateAuxiliaryNetworkStats",
         "BitcoinPool.ReadSuggestedDifficulty",
         "BitcoinPool.SetupJobManager",
         "CandidatePersistenceFailureHandler.StopClusterAsync",
