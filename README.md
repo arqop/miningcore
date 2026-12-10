@@ -45,6 +45,8 @@ not releases of this fork. For a fork release, verify its assets and version at
 - Integrated banning, TLS options, native log rotation and administrative notifications.
 - Litecoin parent-chain and Dogecoin AuxPoW merged mining with independently selected SOLO, PPS,
   PROP or PPLNS accounting per pool.
+- Bitcoin-family AuxPoW child pools using `createauxblock`/`submitauxblock`, including Scrypt
+  parents and pool-wallet attribution when a miner omits a child payout address.
 - Versioned Ubuntu release archives, non-root containers and source-build paths.
 
 ## Quick start
@@ -510,6 +512,7 @@ and recovery requirements.
 | Validate a new deployment before miners | [Operator preflight](docs/operations.md#before-accepting-miners) |
 | Migrate an existing .NET 6 deployment | [.NET 6 to .NET 10 migration guide](docs/dotnet-6-to-10-migration.md) |
 | Enable Litecoin–Dogecoin merged mining | [Merged-mining guide](docs/merged-mining-litecoin-dogecoin.md) |
+| Enable Zetacoin–Mydogecoin AuxPoW | [Zetacoin and Mydogecoin guide](docs/merged-mining-zetacoin-mydogecoin.md) |
 | Configure and commission DigiByte direct mining | [DigiByte guide](docs/digibyte.md) |
 | Evaluate the separate Bitcoin BLAKE2b hard-fork chain | [BLAKE2b operator guide and compatibility boundary](docs/bitcoin-blake2b.md) |
 | Review newly added Scrypt daemon contracts | [Scrypt coin definitions](docs/scrypt-coin-definitions.md) |
@@ -548,8 +551,8 @@ for the configuration change, commissioning checks, exact ledger, monitoring and
 Merged mining exposes the Litecoin Stratum endpoint to miners and submits qualifying copies of the
 same Scrypt proof to Dogecoin. Both pools must be enabled and have their own payout wallet address.
 Each independently selects `SOLO`, `PPS`, `PROP` or `PPLNS`; mixed combinations are supported.
-Non-SOLO Dogecoin accounting requires `requireAuxAddress: true`. PPS transfers block variance and
-liquidity risk to the operator, so read the reserve and migration guidance before enabling it. PPS
+When `requireAuxAddress` is false, omitted child addresses are credited to that child pool's wallet.
+PPS transfers block variance and liquidity risk to the operator, so read the reserve and migration guidance before enabling it. PPS
 statistical shares default to seven-day retention and exactly-once accounting receipts to a 30-day
 replay horizon; size or archive them using the [database guide](docs/database.md#share-accounting-retention-and-sizing).
 

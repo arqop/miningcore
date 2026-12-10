@@ -360,8 +360,8 @@
         // Password key used by miners: d=<difficulty>;doge=<DOGE address>
         "addressParameter": "doge",
         // Require and daemon-validate a DOGE beneficiary during authorisation.
-        // Setting false permits parent-only mining without a DOGE address; auxiliary
-        // submission is skipped for workers that do not supply one.
+        // Setting false lets miners omit a DOGE address; their child rewards are
+        // credited to the auxiliary pool's wallet.
         "requireAuxAddress": true,
         // Milliseconds allowed for recurring createauxblock polling after startup.
         // Investigate repeated timeout/fallback metrics before raising this: a longer

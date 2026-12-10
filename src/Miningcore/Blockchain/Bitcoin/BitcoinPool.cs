@@ -1057,10 +1057,23 @@ public class BitcoinPool : PoolBase
                 var miningInfo = results[0].Response.ToObject<MiningInfo>();
                 if(miningInfo != null)
                 {
-                    if(double.IsFinite(miningInfo.NetworkHashps) && miningInfo.NetworkHashps > 0)
-                        blockchainStats.NetworkHashrate = miningInfo.NetworkHashps;
-                    if(double.IsFinite(miningInfo.Difficulty) && miningInfo.Difficulty > 0)
-                        blockchainStats.NetworkDifficulty = miningInfo.Difficulty;
+                    var networkHashrate = miningInfo.NetworkHashps;
+                    if((!double.IsFinite(networkHashrate) || networkHashrate <= 0) &&
+                       double.IsFinite(miningInfo.NetMHashps) && miningInfo.NetMHashps > 0)
+                        networkHashrate = miningInfo.NetMHashps * 1_000_000;
+                    if(double.IsFinite(networkHashrate) && networkHashrate > 0)
+                        blockchainStats.NetworkHashrate = networkHashrate;
+
+                    var difficultyToken = miningInfo.Difficulty;
+                    if(difficultyToken?.Type == JTokenType.Object)
+                        difficultyToken = difficultyToken["proof-of-work"] ??
+                            difficultyToken["proof-of-stake"];
+                    if(difficultyToken != null &&
+                       double.TryParse(difficultyToken.ToString(), NumberStyles.Float,
+                           CultureInfo.InvariantCulture, out var networkDifficulty) &&
+                       double.IsFinite(networkDifficulty) && networkDifficulty > 0)
+                        blockchainStats.NetworkDifficulty = networkDifficulty;
+
                     if(miningInfo.Blocks > 0)
                         blockchainStats.BlockHeight = (ulong) miningInfo.Blocks;
                 }

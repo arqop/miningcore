@@ -208,7 +208,7 @@ public class ScryptCoinTemplateTests : TestBase
     {
         var expected = new[]
         {
-            "bells", "cyberyen", "dogecoin", "luckybit", "namecoin", "paccoin",
+            "bells", "cyberyen", "dogecoin", "luckybit", "mydogecoin", "namecoin", "paccoin",
         };
         var actual = ModuleInitializer.CoinTemplates
             .Where(x => x.Value is BitcoinTemplate {DisableVersionRolling: true} &&

@@ -16,7 +16,7 @@ public class MergedMiningConfig
     public string AuxPoolId { get; set; }
 
     /// <summary>Expected auxiliary coin symbol for daemon/template preflight.</summary>
-    public string AuxiliarySymbol { get; set; } = "IXC";
+    public string AuxiliarySymbol { get; set; }
 
     /// <summary>Optional expected chain ID returned by legacy getauxblock.</summary>
     public int? AuxiliaryChainId { get; set; } = 3;
@@ -38,14 +38,13 @@ public class MergedMiningConfig
 
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
-    /// Example: d=65536;doge=DOGE_ADDRESS
+    /// Example: d=65536;mydoge=MYDOGE_ADDRESS
     /// </summary>
     public string AddressParameter { get; set; } = "doge";
 
     /// <summary>
     /// Require every authorised worker to provide a valid auxiliary payout address.
-    /// Legacy wallet-backed AuxPoW mode can instead attribute missing addresses to the
-    /// auxiliary pool's treasury address.
+    /// When disabled, missing addresses are attributed to the auxiliary pool wallet.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
 
@@ -57,7 +56,7 @@ public class MergedMiningConfig
 
     /// <summary>
     /// Timeout in milliseconds for recurring auxiliary template refreshes after startup.
-    /// The startup sync check still uses a longer timeout so a healthy but slow Dogecoin
+    /// The startup sync check still uses a longer timeout so a healthy but slow auxiliary
     /// daemon can seed the first combined job.
     /// </summary>
     public int AuxiliaryTemplatePollTimeoutMs { get; set; } = 500;
