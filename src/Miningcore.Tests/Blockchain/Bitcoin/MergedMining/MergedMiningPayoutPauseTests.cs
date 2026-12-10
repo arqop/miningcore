@@ -31,7 +31,7 @@ public partial class MergedMiningManagerReorgTests
     }
 
     [Theory]
-    [InlineData("parent-coin", true)]
+    [InlineData("parent-family", true)]
     [InlineData("aux-coin", true)]
     [InlineData("aux-family", true)]
     [InlineData("missing-parent-template", true)]
@@ -54,7 +54,7 @@ public partial class MergedMiningManagerReorgTests
         var merged = (IDictionary<string, object>) parent.Extra["mergedMining"];
         switch(invalid)
         {
-            case "parent-coin": ((BitcoinTemplate) parent.Template).Symbol = "BTC"; break;
+            case "parent-family": parent.Template = new EthereumCoinTemplate { Family = CoinFamily.Ethereum }; break;
             case "aux-coin": ((BitcoinTemplate) auxiliary.Template).Symbol = "BTC"; break;
             case "aux-family": auxiliary.Template = new EthereumCoinTemplate { Family = CoinFamily.Ethereum }; break;
             case "missing-parent-template": parent.Template = null; break;
@@ -99,7 +99,7 @@ public partial class MergedMiningManagerReorgTests
             Assert.Equal(preflight.PoolId, earlyFailure.PoolId);
         }
         // Assigned templates must be checked even when the early-call flag is false.
-        if(invalid is "parent-coin" or "aux-coin" or "aux-family")
+        if(invalid is "parent-family" or "aux-coin" or "aux-family")
             Assert.Equal(preflight.Message, Record.Exception(() => Program.ValidateMergedMiningDeployment(cluster)).Message);
     }
 
