@@ -89,6 +89,13 @@ public abstract partial class CoinTemplate
     public string CanonicalName { get; set; }
 
     /// <summary>
+    /// Target seconds between proof-of-work blocks, used to estimate network
+    /// hashrate when the daemon does not expose it over RPC.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? NetworkHashrateTargetBlockTime { get; set; }
+
+    /// <summary>
     /// Trade Symbol
     /// </summary>
     [JsonProperty(Order = -9)]

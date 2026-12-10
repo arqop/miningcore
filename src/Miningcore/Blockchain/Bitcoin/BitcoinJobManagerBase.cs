@@ -309,6 +309,19 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
         }
     }
 
+    protected void UpdateNetworkHashrateFromDifficulty()
+    {
+        var targetBlockTime = poolConfig?.Template?.NetworkHashrateTargetBlockTime;
+
+        if(targetBlockTime is > 0 && BlockchainStats.NetworkHashrate <= 0 &&
+            BlockchainStats.NetworkDifficulty > 0)
+        {
+            // Bitcoin difficulty is normalized to 2^32 hashes per target.
+            BlockchainStats.NetworkHashrate =
+                BlockchainStats.NetworkDifficulty * 4294967296d / targetBlockTime.Value;
+        }
+    }
+
     protected virtual async Task UpdateNetworkStatsAsync(CancellationToken ct)
     {
         try
@@ -336,6 +349,8 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
             // Fall back to alternative RPC if coin does not report Network HPS (Digibyte)
             if(BlockchainStats.NetworkHashrate == 0 && results[2].Error == null)
                 BlockchainStats.NetworkHashrate = results[2].Response.Value<double>();
+
+            UpdateNetworkHashrateFromDifficulty();
         }
 
         catch(Exception e)
@@ -579,6 +594,7 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
 
             //BlockchainStats.NetworkHashrate = miningInfoResponse.NetworkHashps;
             BlockchainStats.ConnectedPeers = (int) (long) connectionCountResponse!;
+            UpdateNetworkHashrateFromDifficulty();
         }
 
         catch(Exception e)
