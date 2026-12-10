@@ -280,8 +280,8 @@
     },
     {
       "class": "Miningcore.Tests.Blockchain.Bitcoin.MergedMining.MergedMiningManagerReorgTests",
-      "method": "InvalidMergedConfiguration_AgreesAcrossEveryStartupBoundary",
-      "case": "InvalidMergedConfiguration_AgreesAcrossEveryStartupBoundary(invalid: \"aux-beneficiary\", templateOnly: False)"
+      "method": "Configure_NonSoloAuxiliaryAllowsPoolWalletFallback",
+      "case": "Configure_NonSoloAuxiliaryAllowsPoolWalletFallback"
     },
     {
       "class": "Miningcore.Tests.HostedServiceStartupTests",
