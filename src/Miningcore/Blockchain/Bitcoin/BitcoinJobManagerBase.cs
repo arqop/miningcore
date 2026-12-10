@@ -346,6 +346,11 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
             BlockchainStats.NetworkHashrate = miningInfoResponse.NetworkHashps;
             BlockchainStats.ConnectedPeers = networkInfoResponse.Connections;
 
+            // Some Bitcoin-derived daemons (including Zetacoin) report network hashrate
+            // as netmhashps in MH/s instead of networkhashps in H/s.
+            if(BlockchainStats.NetworkHashrate == 0 && miningInfoResponse.NetMHashps > 0)
+                BlockchainStats.NetworkHashrate = miningInfoResponse.NetMHashps * 1_000_000;
+
             // Fall back to alternative RPC if coin does not report Network HPS (Digibyte)
             if(BlockchainStats.NetworkHashrate == 0 && results[2].Error == null)
                 BlockchainStats.NetworkHashrate = results[2].Response.Value<double>();
