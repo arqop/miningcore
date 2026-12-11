@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Autofac;
@@ -8,15 +10,18 @@ using Miningcore.Blockchain;
 using Miningcore.Blockchain.Bitcoin;
 using Miningcore.Blockchain.Bitcoin.Configuration;
 using Miningcore.Blockchain.Bitcoin.DaemonResponses;
+using Miningcore.Blockchain.Bitcoin.MergedMining;
 using Miningcore.Configuration;
 using Miningcore.Extensions;
 using Miningcore.Messaging;
 using Miningcore.Mining;
 using Miningcore.Notifications.Messages;
+using Miningcore.Rpc;
 using Miningcore.Stratum;
 using Miningcore.Tests.Blockchain.BitcoinBlake2b;
 using Miningcore.Time;
 using NBitcoin;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NSubstitute;
 using Xunit;
@@ -29,6 +34,83 @@ public class BitcoinDuplicateSubscriptionTests : TestBase
 {
     private readonly ITestOutputHelper output;
     public BitcoinDuplicateSubscriptionTests(ITestOutputHelper output) => this.output = output;
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, """{"result":null,"error":{"code":-28,"message":"Loading"},"id":1}""")]
+    [InlineData(true, """{"result":null,"error":{"code":-28,"message":"Loading"},"id":1}""")]
+    [InlineData(false, """{"result":{},"error":null,"id":1}""")]
+    public async Task AddressValidationUnavailable_DoesNotBanAndAllowsReauthorization(bool direct, string reply)
+    {
+        var (config, manager, clock, bus) = Fixture(direct: direct);
+        using var handler = new AddressRpcHandler(reply);
+        using var http = new HttpClient(handler);
+        manager.UseAddressRpc(http, bus);
+        await using var wire = new BitcoinBlake2bWireSession(container, clock, config, manager, bus, canonical: true);
+        var bans = wire.EnableInvalidShareBanning();
+        var address = new Key().PubKey.GetAddress(ScriptPubKeyType.Segwit, Network.RegTest);
+        var context = wire.Connection.ContextAs<BitcoinWorkerContext>();
+
+        var response = await wire.RequestAsync("mining.authorize", address + ".worker", "");
+
+        Assert.False(response["result"].Value<bool>());
+        Assert.Equal((int) StratumError.Other, response["error"]["code"].Value<int>());
+        Assert.False(context.IsAuthorized);
+        Assert.Null(context.GetDirectPayoutAuthorization());
+        bans.DidNotReceive().Ban(Arg.Any<IPAddress>(), Arg.Any<TimeSpan>());
+        Assert.Equal(1, handler.Requests);
+
+        handler.Reply = """{"result":{"isvalid":true},"error":null,"id":1}""";
+        Assert.True((await wire.RequestAsync("mining.authorize", address + ".worker", ""))["result"].Value<bool>());
+        Assert.Equal(direct, context.GetDirectPayoutAuthorization() != null);
+
+        handler.Reply = """{"result":{"isvalid":false},"error":null,"id":1}""";
+        await wire.SendRequestAsync("mining.authorize", address + ".worker", "");
+        await wire.AssertDisconnectedAsync();
+        bans.Received(1).Ban(Arg.Any<IPAddress>(), Arg.Any<TimeSpan>());
+        Assert.Equal(3, handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MergedParentAddressValidationUnavailable_DoesNotAuthorizeOrDisconnect(bool direct)
+    {
+        var (config, _, clock, bus) = Fixture(direct: direct);
+        config.PaymentProcessing = new PoolPaymentProcessingConfig { Enabled = true, PayoutScheme = PayoutScheme.SOLO };
+        config.Extra["mergedMining"] = new { enabled = true, auxPoolId = "doge" };
+        var cluster = new ClusterConfig
+        {
+            Pools = new[]
+            {
+                config,
+                new PoolConfig
+                {
+                    Id = "doge", Coin = "dogecoin", Template = ModuleInitializer.CoinTemplates["dogecoin"],
+                    Enabled = true, AuxiliaryOnly = true, EnableInternalStratum = false, Address = "doge-pool",
+                    Daemons = config.Daemons, PaymentProcessing = config.PaymentProcessing,
+                },
+            },
+        };
+        using var handler = new AddressRpcHandler("""{"result":null,"error":{"code":-28,"message":"Loading"},"id":1}""");
+        using var http = new HttpClient(handler);
+        var manager = new MergedAddressManager(container, clock, bus);
+        manager.Configure(config, cluster);
+        manager.UseAddressRpc(http, bus);
+        await using var wire = new BitcoinBlake2bWireSession(container, clock, config, manager, bus, merged: true, cluster: cluster);
+        var address = new Key().PubKey.GetAddress(ScriptPubKeyType.Segwit, Network.RegTest);
+        var context = wire.Connection.ContextAs<MergedMiningBitcoinWorkerContext>();
+
+        var response = await wire.RequestAsync("mining.authorize", address + ".worker", "");
+
+        Assert.False(response["result"].Value<bool>());
+        Assert.Equal((int) StratumError.Other, response["error"]["code"].Value<int>());
+        Assert.False(context.IsAuthorized);
+        Assert.Null(context.GetDirectPayoutAuthorization());
+        Assert.Null(context.AuxiliaryMiner);
+        Assert.True((await wire.RequestAsync("mining.extranonce.subscribe"))["result"].Value<bool>());
+        Assert.Equal(1, handler.Requests);
+    }
 
     [Fact]
     public async Task OutstandingCanonicalProof_RemainsValidAfterDuplicateSubscribe()
@@ -530,6 +612,11 @@ public class BitcoinDuplicateSubscriptionTests : TestBase
         }
         internal IBlockCandidateRecorder Recorder { get; }
         internal bool ValidateWithDaemon { get; set; }
+        internal void UseAddressRpc(HttpClient http, IMessageBus bus)
+        {
+            ValidateWithDaemon = true;
+            rpc = new RpcClient(poolConfig.Daemons[0], new JsonSerializerSettings(), bus, poolConfig.Id, http);
+        }
         protected override BitcoinJob CreateJob() => new ProofJob();
         internal void Initialize(BlockTemplate template)
         {
@@ -543,5 +630,35 @@ public class BitcoinDuplicateSubscriptionTests : TestBase
         }
         public override Task<bool> ValidateAddressAsync(string address, CancellationToken ct) =>
             ValidateWithDaemon ? base.ValidateAddressAsync(address, ct) : Task.FromResult(true);
+    }
+
+    private sealed class MergedAddressManager(IComponentContext ctx, IMasterClock clock, IMessageBus bus) :
+        MergedMiningBitcoinJobManager(ctx, clock, bus, new BitcoinExtraNonceProvider("merged-address", null),
+            Substitute.For<IBlockCandidateRecorder>())
+    {
+        internal void UseAddressRpc(HttpClient http, IMessageBus bus)
+        {
+            network = Network.RegTest;
+            rpc = new RpcClient(poolConfig.Daemons[0], new JsonSerializerSettings(), bus, poolConfig.Id, http);
+        }
+    }
+
+    private sealed class AddressRpcHandler(string reply) : HttpMessageHandler
+    {
+        internal string Reply { get; set; } = reply;
+        internal int Requests { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var payload = JObject.Parse(await request.Content.ReadAsStringAsync(ct));
+            Assert.Equal("validateaddress", payload["method"].Value<string>());
+            Requests++;
+            if(Reply == null)
+                throw new HttpRequestException("Test daemon unavailable");
+
+            var response = JObject.Parse(Reply);
+            response["id"] = payload["id"]?.DeepClone();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(response.ToString(Formatting.None)) };
+        }
     }
 }
