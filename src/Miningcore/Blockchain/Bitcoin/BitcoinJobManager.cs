@@ -436,6 +436,22 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
         return base.AddressToDestination(address, addressType);
     }
 
+    public override async Task<bool> ValidateAddressAsync(string address, CancellationToken ct)
+    {
+        if(string.IsNullOrEmpty(address))
+            return false;
+
+        var result = await rpc.ExecuteAsync<JToken>(logger, BitcoinCommands.ValidateAddress, ct, new[] { address });
+        ct.ThrowIfCancellationRequested();
+
+        // Only a definitive negative response should enter the login-failure ban path.
+        if(result.Error == null && result.Response is JObject response &&
+           response.GetValue("isvalid", StringComparison.OrdinalIgnoreCase) is JValue { Type: JTokenType.Boolean } validity)
+            return validity.Value<bool>();
+
+        throw new StratumException(StratumError.Other, "Payout address validation is temporarily unavailable");
+    }
+
     public async Task<IDestination> ValidateDirectPayoutAddressAsync(
         string address, CancellationToken ct)
     {
