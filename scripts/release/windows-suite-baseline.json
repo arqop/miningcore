@@ -1281,6 +1281,11 @@
       "case": "RealManager_ThresholdRollbackRestartAndReplay_CreateExactlyOneSettlement"
     },
     {
+      "class": "Miningcore.Tests.Payments.BitcoinCustodialSettlementIntegrationTests",
+      "method": "SoloSettlementKeepsSharesAfterTheBlockAndSharesForOtherMinersAndPools",
+      "case": "SoloSettlementKeepsSharesAfterTheBlockAndSharesForOtherMinersAndPools"
+    },
+    {
       "class": "Miningcore.Tests.Payments.MergedMiningPayoutRegtestTests",
       "method": "Nexa_RealCoinbaseWalletAndChainContractsEnforceMaturityAndPolicy",
       "case": "Nexa_RealCoinbaseWalletAndChainContractsEnforceMaturityAndPolicy"
