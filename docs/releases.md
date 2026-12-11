@@ -181,25 +181,27 @@ first connection, including standalone recovery. After correcting the configurat
 or require clearing payout state. The two-minute recovery limit is per idle prompt, and scripted
 TTY startups can use `--no-payout-recovery-prompt`; it cannot be combined with standalone recovery.
 
-## Upcoming v0.4.0-rc.2
+## .NET servicing requirement
 
-> **Upgrade .NET before installing RC.2.** Normal Miningcore startup now requires both
-> .NET and ASP.NET Core **10.0.15 or later in .NET 10**. As of 11 November 2026, normal Canonical
-> APT upgrades on Ubuntu 24.04 (`noble-security`) and 26.04 (`resolute-security`) provide 10.0.15;
-> upgrade both frameworks and verify the installed versions. This covers 24.04 and 26.04 only;
-> check 22.04 hosts separately. Upgrade and verify each production host. Older 10.0.14 packages
-> still fail the requirement.
-> The packaged service uses `/usr/bin/dotnet`; installing a private SDK for a
-> build does not change that service. Verify the service's selected host and published dependency
-> smoke before upgrading, or defer deployment. See the
-> [distribution-lag procedure](dependency-security.md#deployment-when-distribution-packages-lag)
-> for a separate serviced runtime and the required systemd override.
+Upgrade both .NET and ASP.NET Core to **10.0.16 or later in .NET 10** before installing this
+build. The packaged service uses `/usr/bin/dotnet` by default; installing a private SDK to build
+Miningcore does not change the service. In the extracted archive, set `DOTNET_HOST` to the absolute
+dotnet path in the effective `ExecStart` and run this check as the service account before stopping
+the current pool:
+
+```sh
+./scripts/release/check-runtime.sh . "$DOTNET_HOST"
+```
+
+If either framework is below the floor, defer deployment or follow the
+[distribution-lag procedure](dependency-security.md#deployment-when-distribution-packages-lag)
+for a separate serviced runtime and the required systemd override.
 
 ### Selected .NET and PKCS runtime requirements
 
 New framework-dependent publishes declare serviced runtime minima and refuse hosts below
-the shared policy floor (currently .NET and ASP.NET Core 10.0.15, from Microsoft's
-10 November 2026 security servicing release). Install both serviced
+the shared policy floor (currently .NET and ASP.NET Core 10.0.16, from Microsoft's
+December 2026 security servicing release). Install both serviced
 frameworks before upgrading Miningcore; a distribution package may lag behind this floor.
 Normal startup checks the actual Core runtime, ASP.NET assembly and PKCS even if an operator
 lowers the runtimeconfig requirements. A direct PKCS package reference alone does not guarantee
@@ -3449,15 +3451,26 @@ the task links at the top of this guide and the [troubleshooting guide](troubles
 
 ### Branches, upstream sync and repository settings
 
-Use `develop` as the default integration branch and `main` as the production branch. Send feature
-and dependency changes to `develop`; merge a reviewed release PR from `develop` into `main`.
-For a production hotfix, PR into `main`, then merge `main` back into `develop`. Preserve merge
-ancestry for release and upstream-sync PRs rather than squash-merging them.
+Use `develop` as the integration branch and `main` as the production branch. Send feature and
+dependency changes to `develop`; merge a reviewed release PR from `develop` into `main`. For a
+production hotfix, PR into `main`, then merge `main` back into `develop`. Preserve the individual
+backport commits and their source references when merging.
 
-To review upstream updates, fetch `origin/develop` and `upstream/dev` with `--no-tags`, create a
-sync branch from `origin/develop`, merge `upstream/dev`, and open a PR into `develop`. Resolve
-conflicts and review upstream workflow changes before merging. Do not copy upstream tags into the
-fork as releases: Git tags are shared across branches, so select a new, unused version.
+Review upstream weekly and when a security advisory lands. Fetch `origin` and `upstream` with
+`--no-tags`, then use `git log --first-parent --oneline <last-reviewed-sha>..upstream/dev` to
+review new upstream PRs, including changes that have no matching fork commit. Bring selected fixes
+and their tests into a sync PR against `develop` (or `main` for an urgent hotfix). Use
+`git cherry-pick -x` for an unchanged backport; for adapted patches, record the upstream PR,
+full source SHA, and what was omitted or changed in the commit message. Keep upstream release tags,
+versioning, and publication policy out of fork backports. For changes to Stratum or accounting,
+exercise direct Bitcoin SOLO with AuxPoW and the applicable wallet and PostgreSQL tests.
+
+Last reviewed upstream tip: [`ad31108124479f6b9f042a5932ef70f841436370`](https://github.com/NINJAK1DD/miningcore/commit/ad31108124479f6b9f042a5932ef70f841436370)
+(2026-12-11). This is a review checkpoint, not a merge base. Backported Stratum idle eviction and
+peer EOF handling, the [PostgreSQL role preflight](https://github.com/NINJAK1DD/miningcore/commit/086e2a9266b2ac680d029610d6cfc5c13cdda365),
+and December .NET servicing. Upstream RC release machinery and unrelated dependency upgrades
+were not taken. Track [upstream #317](https://github.com/NINJAK1DD/miningcore/pull/317) separately
+for Stratum publication, payout accounting, and recovery changes.
 
 For each production release, update [VERSION](../VERSION) in the release PR into `main`. Use a new
 stable SemVer version in `vMAJOR.MINOR.PATCH` form. Bump major for incompatible changes, minor for

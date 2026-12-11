@@ -125,7 +125,7 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
         PoolConfig config, BitcoinJobManager manager, IMessageBus bus,
         BitcoinBlake2bWireSession sharedPool = null, TimeProvider budgetTimeProvider = null, bool canonical = false,
         double difficulty = 1e-9, bool merged = false, VarDiffConfig varDiff = null,
-        TimeProvider varDiffTimeProvider = null)
+        TimeProvider varDiffTimeProvider = null, ClusterConfig cluster = null)
     {
         var streams = container.Resolve<RecyclableMemoryStreamManager>();
         scope = ((ILifetimeScope) container).BeginLifetimeScope(builder =>
@@ -140,7 +140,7 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
         {
             try
             {
-                pool.Configure(config, new ClusterConfig());
+                pool.Configure(config, cluster ?? new ClusterConfig());
             }
             catch
             {

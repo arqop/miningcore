@@ -1031,11 +1031,12 @@ public class ShareRepository : IShareRepository
         return con.QuerySingleAsync<double?>(new CommandDefinition(query, new { poolId, miner, start, end }, cancellationToken: ct));
     }
 
-    public async Task DeleteSharesByMinerAsync(IDbConnection con, IDbTransaction tx, string poolId, string miner, CancellationToken ct)
+    public Task<int> DeleteSharesByMinerThroughAsync(IDbConnection con, IDbTransaction tx, string poolId, string miner,
+        DateTime cutoff, CancellationToken ct)
     {
-        const string query = "DELETE FROM shares WHERE poolid = @poolId AND miner = @miner";
+        const string query = "DELETE FROM shares WHERE poolid = @poolId AND miner = @miner AND created <= @cutoff";
 
-        await con.ExecuteAsync(new CommandDefinition(query, new { poolId, miner}, tx, cancellationToken: ct));
+        return con.ExecuteAsync(new CommandDefinition(query, new { poolId, miner, cutoff }, tx, cancellationToken: ct));
     }
 
     public async Task DeleteSharesBeforeAsync(IDbConnection con, IDbTransaction tx, string poolId, DateTime before, CancellationToken ct)
