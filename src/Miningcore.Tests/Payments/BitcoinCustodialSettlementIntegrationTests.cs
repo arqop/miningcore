@@ -31,6 +31,36 @@ namespace Miningcore.Tests.Payments;
 [Collection(PostgresPolicyCollection.Name)]
 public class BitcoinCustodialSettlementIntegrationTests(IsolatedPostgresServer server) : TestBase
 {
+    [IsolatedPostgresFact]
+    public async Task SoloSettlementKeepsSharesAfterTheBlockAndSharesForOtherMinersAndPools()
+    {
+        await using var db = await PostgresPersistenceTestDatabase.Create(server, 10);
+        var mapper = container.Resolve<IMapper>();
+        var scheme = new SOLOPaymentScheme(new ShareRepository(mapper), new BalanceRepository(mapper));
+        var pool = Substitute.For<IMiningPool>();
+        pool.Config.Returns(new PoolConfig { Id = "bitcoin" });
+        var block = new Block
+        {
+            PoolId = "bitcoin", Miner = "finder", BlockHeight = 100,
+            Created = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+        };
+        await db.Observer.ExecuteAsync("""
+            INSERT INTO shares(poolid, blockheight, difficulty, networkdifficulty, miner, ipaddress, created)
+            VALUES ('bitcoin', 100, 1, 1, 'finder', '127.0.0.1', @Created - interval '1 second'),
+                   ('bitcoin', 100, 1, 1, 'finder', '127.0.0.1', @Created),
+                   ('bitcoin', 101, 1, 1, 'finder', '127.0.0.1', @Created + interval '1 second'),
+                   ('bitcoin', 100, 1, 1, 'other', '127.0.0.1', @Created),
+                   ('otherpool', 100, 1, 1, 'finder', '127.0.0.1', @Created)
+            """, new { block.Created });
+
+        await db.Factory.RunTx((con, tx) => scheme.UpdateBalancesAsync(con, tx, pool,
+            Substitute.For<IPayoutHandler>(), block, 25m, CancellationToken.None));
+
+        Assert.Equal(new[] { "bitcoin:finder:101", "bitcoin:other:100", "otherpool:finder:100" },
+            await db.Observer.QueryAsync<string>("SELECT poolid || ':' || miner || ':' || blockheight FROM shares ORDER BY poolid, miner, blockheight"));
+        Assert.Equal(25m, await db.Observer.ExecuteScalarAsync<decimal>("SELECT amount FROM balances"));
+    }
+
     [IsolatedPostgresTheory]
     [InlineData("litecoin", "merged-parent", 102, 101)]
     [InlineData("dogecoin", "auxpow", 251, 61)]

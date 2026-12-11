@@ -55,14 +55,11 @@ public class SOLOPaymentScheme : IPayoutScheme
         // delete discarded shares
         if(shareCutOffDate.HasValue)
         {
-            var cutOffCount = await shareRepo.CountSharesByMinerAsync(con, tx, poolConfig.Id, block.Miner, ct);
+            var deleted = await shareRepo.DeleteSharesByMinerThroughAsync(con, tx, poolConfig.Id, block.Miner,
+                shareCutOffDate.Value, ct);
 
-            if(cutOffCount > 0)
-            {
-                logger.Info(() => $"Deleting {cutOffCount} discarded shares for {block.Miner}");
-
-                await shareRepo.DeleteSharesByMinerAsync(con, tx, poolConfig.Id, block.Miner, ct);
-            }
+            if(deleted > 0)
+                logger.Info(() => $"Deleted {deleted} discarded shares for {block.Miner}");
         }
     }
 
