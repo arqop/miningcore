@@ -181,25 +181,27 @@ first connection, including standalone recovery. After correcting the configurat
 or require clearing payout state. The two-minute recovery limit is per idle prompt, and scripted
 TTY startups can use `--no-payout-recovery-prompt`; it cannot be combined with standalone recovery.
 
-## Upcoming v0.4.0-rc.2
+## .NET servicing requirement
 
-> **Upgrade .NET before installing RC.2.** Normal Miningcore startup now requires both
-> .NET and ASP.NET Core **10.0.15 or later in .NET 10**. As of 11 November 2026, normal Canonical
-> APT upgrades on Ubuntu 24.04 (`noble-security`) and 26.04 (`resolute-security`) provide 10.0.15;
-> upgrade both frameworks and verify the installed versions. This covers 24.04 and 26.04 only;
-> check 22.04 hosts separately. Upgrade and verify each production host. Older 10.0.14 packages
-> still fail the requirement.
-> The packaged service uses `/usr/bin/dotnet`; installing a private SDK for a
-> build does not change that service. Verify the service's selected host and published dependency
-> smoke before upgrading, or defer deployment. See the
-> [distribution-lag procedure](dependency-security.md#deployment-when-distribution-packages-lag)
-> for a separate serviced runtime and the required systemd override.
+Upgrade both .NET and ASP.NET Core to **10.0.16 or later in .NET 10** before installing this
+build. The packaged service uses `/usr/bin/dotnet` by default; installing a private SDK to build
+Miningcore does not change the service. In the extracted archive, set `DOTNET_HOST` to the absolute
+dotnet path in the effective `ExecStart` and run this check as the service account before stopping
+the current pool:
+
+```sh
+./scripts/release/check-runtime.sh . "$DOTNET_HOST"
+```
+
+If either framework is below the floor, defer deployment or follow the
+[distribution-lag procedure](dependency-security.md#deployment-when-distribution-packages-lag)
+for a separate serviced runtime and the required systemd override.
 
 ### Selected .NET and PKCS runtime requirements
 
 New framework-dependent publishes declare serviced runtime minima and refuse hosts below
-the shared policy floor (currently .NET and ASP.NET Core 10.0.15, from Microsoft's
-10 November 2026 security servicing release). Install both serviced
+the shared policy floor (currently .NET and ASP.NET Core 10.0.16, from Microsoft's
+December 2026 security servicing release). Install both serviced
 frameworks before upgrading Miningcore; a distribution package may lag behind this floor.
 Normal startup checks the actual Core runtime, ASP.NET assembly and PKCS even if an operator
 lowers the runtimeconfig requirements. A direct PKCS package reference alone does not guarantee
