@@ -300,8 +300,14 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         cts.CancelAfter(timeout);
         try
         {
+            var method = mergedMiningConfig.SecondaryLegacyGetAuxBlock
+                ? "getauxblock"
+                : CreateAuxBlock;
+            var args = mergedMiningConfig.SecondaryLegacyGetAuxBlock
+                ? Array.Empty<object>()
+                : new object[] { secondaryAuxiliaryPoolConfig.Address };
             var response = await secondaryAuxiliaryRpc.ExecuteAsync<AuxBlockTemplate>(logger,
-                "getauxblock", cts.Token, Array.Empty<object>());
+                method, cts.Token, args);
             return response?.Error == null ? response?.Response : null;
         }
         catch(OperationCanceledException) when(!ct.IsCancellationRequested)
@@ -1770,8 +1776,11 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         var miner = context.SecondaryAuxiliaryMiner;
         logger.Info(() => $"Submitting {secondaryAuxiliaryCoin.Name} auxiliary block {template.Height} [{template.Hash}]");
 
+        var submitMethod = mergedMiningConfig.SecondaryLegacyGetAuxBlock
+            ? "getauxblock"
+            : SubmitAuxBlock;
         var submitResponse = await secondaryAuxiliaryRpc.ExecuteAsync<JToken>(logger,
-            "getauxblock", ct, new object[] { template.Hash, result.SecondaryAuxPowHex });
+            submitMethod, ct, new object[] { template.Hash, result.SecondaryAuxPowHex });
         var submissionResult = ClassifyAuxiliarySubmissionResponse(submitResponse);
         var accepted = submissionResult == AuxiliarySubmissionResult.Accepted;
         var uncertain = false;

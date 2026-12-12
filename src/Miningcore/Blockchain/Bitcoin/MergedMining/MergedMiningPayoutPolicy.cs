@@ -12,8 +12,6 @@ internal static class MergedMiningPayoutPolicy
         var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
         if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.SecondaryAuxPoolId))
             return null;
-        if(!merged.LegacyGetAuxBlock)
-            throw new PoolStartupException("Secondary AuxPoW children currently require the legacy getauxblock RPC mode", parent.Id);
         if(merged.AuxiliaryChainId == merged.SecondaryAuxiliaryChainId)
             throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
 
