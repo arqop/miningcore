@@ -26,6 +26,8 @@ public class MergedMiningConfig
     public string SecondaryAddressParameter { get; set; } = "trc";
     public string SecondaryAuxiliarySymbol { get; set; } = "TRC";
     public int? SecondaryAuxiliaryChainId { get; set; } = 50;
+    /// <summary>Use legacy wallet-backed getauxblock for the secondary child; false uses createauxblock/submitauxblock.</summary>
+    public bool SecondaryLegacyGetAuxBlock { get; set; } = true;
     public string TertiaryAuxPoolId { get; set; }
     public string TertiaryAddressParameter { get; set; } = "uno";
     public string TertiaryAuxiliarySymbol { get; set; } = "UNO";
