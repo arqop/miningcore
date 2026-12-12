@@ -1,21 +1,22 @@
-# BTCPool.co.uk Miningcore
+# ARQOP Miningcore
 
-[![.NET](https://github.com/arqop/miningcore/actions/workflows/dotnet.yml/badge.svg?branch=develop)](https://github.com/arqop/miningcore/actions/workflows/dotnet.yml)
+[![.NET](https://github.com/arqop/miningcore/actions/workflows/dotnet.yml/badge.svg?branch=main)](https://github.com/arqop/miningcore/actions/workflows/dotnet.yml)
 [![Release](https://img.shields.io/github/v/release/arqop/miningcore?include_prereleases)](https://github.com/arqop/miningcore/releases)
 [![License](https://img.shields.io/github/license/arqop/miningcore)](LICENSE)
 
 <img src="logo.png" width="150" alt="Miningcore logo">
 
-This is the `arqop/miningcore` fork of the Miningcore distribution maintained by
-[NINJAK1DD](https://github.com/NINJAK1DD/miningcore) for the
-[BTCPool.co.uk](https://btcpool.co.uk) SOLO mining service. This fork uses `develop` for integration
-and `main` for production releases. It retains credit to the original authors and contributors,
-including the [upstream Miningcore project](https://github.com/blackmennewstyle/miningcore).
+**ARQOP owns and maintains this repository.** The code is based on the Miningcore distribution
+maintained by [NINJAK1DD](https://github.com/NINJAK1DD/miningcore), which in turn credits the
+[original Miningcore project](https://github.com/blackmennewstyle/miningcore). That history is
+preserved for attribution. This repository's changes, documentation, CI, releases and images are
+maintained and published by ARQOP; they are not releases or services of NINJAK1DD or BTCPool.co.uk.
 
-The existing version-specific installation examples below refer to NINJAK1DD's published releases,
-not releases of this fork. For a fork release, verify its assets and version at
-[arqop/miningcore releases](https://github.com/arqop/miningcore/releases) and use the corresponding
-`ghcr.io/arqop/miningcore` image; do not assume an upstream version has been published by this fork.
+`main` is the production branch. GitHub Actions builds and publishes ARQOP's container as
+[`ghcr.io/arqop/miningcore`](https://github.com/arqop/miningcore/pkgs/container/miningcore), with
+the mutable `main` tag tracking the latest successful main-branch build. Use this repository's
+workflow and image for ARQOP deployments. References below to NINJAK1DD releases are explicitly
+marked as upstream examples and do not install this fork.
 
 > **Production status:** the software targets the supported .NET 10 LTS runtime, but production
 > deployment still requires the operational controls below. Read
@@ -49,16 +50,17 @@ not releases of this fork. For a fork release, verify its assets and version at
   parents and pool-wallet attribution when a miner omits a child payout address.
 - Versioned Ubuntu release archives, non-root containers and source-build paths.
 
-## Quick start
+## Upstream binary installation example
 
-This path installs the verified prebuilt release on a new **Ubuntu 26.04 x64** host, creates
+This upstream-only example installs a NINJAK1DD release on a new **Ubuntu 26.04 x64** host, creates
 PostgreSQL, prepares the configuration, and runs Miningcore under systemd. Run each block only after
 the preceding check succeeds. Ubuntu 22.04 uses its separately built compatibility archive and
 different runtime packages; Ubuntu 24.04 is a source-build target. Use the
-[release guide](docs/releases.md) for those paths or for an upgrade/rollback.
+[release guide](docs/releases.md) for those paths or for an upgrade/rollback. These binary commands
+do not install ARQOP's fork. ARQOP deploys the GitHub Actions image described above.
 
 > [!IMPORTANT]
-> This quick start pins the published `v0.3.0` stable release.
+> This upstream quick start pins the published `v0.3.0` stable release.
 > The latest stable baseline remains v0.3.0 until a newer stable release is published.
 > For controlled candidate testing, read the
 > [v0.3.0 to v0.4.0-rc.1 upgrade guide](docs/upgrade-v0.4.0-rc.1.md).
@@ -76,7 +78,7 @@ different runtime packages; Ubuntu 24.04 is a source-build target. Use the
 printf 'OS=%s %s\nARCH=%s\n' "$ID" "$VERSION_ID" "$(uname -m)"
 ```
 
-Continue with this quick path only when it prints `OS=ubuntu 26.04` and `ARCH=x86_64`. Then install
+Continue with this upstream quick path only when it prints `OS=ubuntu 26.04` and `ARCH=x86_64`. Then install
 the framework, native runtime providers, PostgreSQL and download tools:
 
 ```console
@@ -600,17 +602,18 @@ The pool validates both addresses before authorising the worker. See the comment
 [configuration example](config.example.json) and read the
 [complete merged-mining guide](docs/merged-mining-litecoin-dogecoin.md) before enabling it.
 
-## Build and installation
+## Upstream binary releases and source builds
 
 ### Prebuilt Ubuntu x64 releases
 
-Download a release archive and `SHA256SUMS` from the
+For the upstream NINJAK1DD distribution only, download a release archive and `SHA256SUMS` from the
 [releases page](https://github.com/NINJAK1DD/miningcore/releases), verify it, and follow the
 [prebuilt installation and upgrade guide](docs/releases.md). The binary is framework-dependent and
 therefore still needs the documented .NET 10 and native runtime dependencies. No Windows or generic
 cross-distribution binary compatibility is claimed. Use the primary Ubuntu 26.04 archive on 26.04;
 use the separately built compatibility archive on 22.04. Ubuntu 24.04 operators should build from
-source rather than use either distribution-specific archive.
+source rather than use either distribution-specific archive. For ARQOP, use the image built by this
+repository's `main-image.yml` workflow; do not use the upstream release archive as an ARQOP build.
 
 Already running Miningcore on .NET 6? Read the
 [.NET 6 to .NET 10 operator migration guide](docs/dotnet-6-to-10-migration.md) before changing the
@@ -718,7 +721,7 @@ the baseline with its full source commit and Actions run URL. Replace the placeh
 with the values for that downloaded artifact:
 
 ```powershell
-python scripts/release/test-windows-suite-evidence.py build/ci-tests/windows-full.trx --write-baseline scripts/release/windows-suite-baseline.json --source-commit '<full-commit-sha>' --source-run 'https://github.com/NINJAK1DD/miningcore/actions/runs/<run-id>'
+python scripts/release/test-windows-suite-evidence.py build/ci-tests/windows-full.trx --write-baseline scripts/release/windows-suite-baseline.json --source-commit '<full-commit-sha>' --source-run 'https://github.com/arqop/miningcore/actions/runs/<run-id>'
 git diff -- scripts/release/windows-suite-baseline.json
 ```
 
@@ -885,13 +888,13 @@ The full release, checksum, provenance, container and update procedure is in the
 
 ## Database, configuration and manual source runs
 
-The [Quick start](#quick-start) is the single copy-paste path for a new prebuilt installation. To
-avoid competing procedures, detailed database creation, backup, migration, partitioning and
+The [upstream binary installation example](#upstream-binary-installation-example) is the copy-paste path for a new prebuilt installation.
+To avoid competing procedures, detailed database creation, backup, migration, partitioning and
 recovery commands live only in the task-specific runbooks:
 
 | Task | Authoritative procedure |
 | --- | --- |
-| Create a new PostgreSQL database | [Quick start: create PostgreSQL](#4-create-postgresql-and-load-the-schema) |
+| Create a new PostgreSQL database | [upstream binary example: create PostgreSQL](#4-create-postgresql-and-load-the-schema) |
 | Create a PostgreSQL database from a source checkout | [Database guide: new installation](docs/database.md#new-installation) using `src/Miningcore/Persistence/Postgres/Scripts/createdb.sql` |
 | Upgrade an existing release and database | [Release upgrade or rollback](docs/releases.md#upgrade-or-roll-back) |
 | Enable pooled accounting or PPS | [PPS database prerequisites](docs/pps.md#database-prerequisites) |
@@ -991,8 +994,8 @@ Miningcore supplies an API, not a bundled public website. A community project su
 [btclinux/Miningcore.WebUI](https://github.com/btclinux/Miningcore.WebUI) can be used as a starting
 point, but it targets another Miningcore fork and is not maintained, audited or endorsed by this
 project. Review its current maintenance, licence and API assumptions, and deploy it behind your own
-HTTPS reverse proxy before exposing it publicly. BTCPool.co.uk uses its own operational choices;
-this reference is not a dependency.
+HTTPS reverse proxy before exposing it publicly. ARQOP deployments should use this repository's
+main-branch image and their own reviewed configuration.
 
 ## Deployment models
 
@@ -1068,41 +1071,25 @@ reports an error or unexpected state.
 
 ## Contributions and support
 
-Submit changes as pull requests targeting [the `develop` branch](https://github.com/arqop/miningcore/tree/develop).
+Submit changes as pull requests targeting [the `main` branch](https://github.com/arqop/miningcore/tree/main).
 Use this repository's [issue tracker](https://github.com/arqop/miningcore/issues) for reproducible
-fork-specific bugs. Operational information for the hosted pool belongs on
-[BTCPool.co.uk](https://btcpool.co.uk), not in GitHub issues.
+ARQOP bugs and operational questions.
 
-The [upstream repository](https://github.com/blackmennewstyle/miningcore), its discussions and any
-upstream commercial services are maintained separately and are not support offered by BTCPool.co.uk.
+The [NINJAK1DD repository](https://github.com/NINJAK1DD/miningcore) and the
+[original Miningcore project](https://github.com/blackmennewstyle/miningcore) are separate projects;
+their issues, releases, support and services do not represent ARQOP.
 
 ### Donations
 
-Donations to support development and maintenance of this NINJAK1DD Miningcore fork:
-
-| Coin | Address |
-| --- | --- |
-| BTC | `bc1q94x9ncw62g09c80yr38jkewyn6cre3h473g54j` |
-| ETH | `0x4DE55672F0bBB88882A5a589b320eE40FfbdebF9` |
-| DOGE | `DQKEyZ2sTzcCPeeqzP4xUiPHzwtCS9LUTt` |
-| ZEC | `t1TbjCnoNdGWnwEt9QqCZvHuG3MsWf4Bj66` |
-| XMR | `43iiCs5pjvqbzYDvGSPgwtTdR4E4s996cSBsCSTe5HHbSrzr4HBosKZch8t7Fpg34DL9dNcN22T7H6JWEC23B9iDLAZqQsp` |
-| BCH | `bitcoincash:qzyvaurh8vlj22jvyhpdce6ld4lt3zfc3svyt665de` |
-| LTC | `ltc1qgnt28drw663gldx76zp3s28xl58wsp0ccv4vxg` |
-| KAS | `kaspa:qzdtdjatlzecrt9u4v22p5vgud6w6ylvemly9df6zpu0gp0yks9xxp24q79pu` |
-| ETC | `0x331e6c8d7Caae3Dd1136EefF6c828dBDe5ae64F0` |
-| FIRO | `aH1tURoFqY1quNraAtceE6YFPv3DLFo8zT` |
-| XEL | `xel:gt8m2j4al22k8ecp99uducy84vnhn2nlx6ftxjgw2rfr0hg5n47sqkec7n4` |
-| WART | `4701843e274a2a4dfbac59678cb693233274bf5fefcc4e46` |
-
-Always verify the address and network before sending funds. Cryptocurrency transfers cannot be
-reversed.
+ARQOP has not published donation addresses for this repository. Addresses shown in the ancestor
+project's documentation are not ARQOP addresses; verify ownership and network before sending funds.
 
 ## Licence and upstream credit
 
-Miningcore is distributed under the terms in [LICENSE](LICENSE). This distribution derives from
-Miningcore and acknowledges its original maintainers and contributors; consult the upstream history
-for earlier work.
+Miningcore is distributed under the terms in [LICENSE](LICENSE). ARQOP maintains this fork and
+preserves the upstream code history and attribution notices. The NINJAK1DD and original Miningcore
+projects remain independent; consult their repositories for attribution and history of earlier
+work.
 
 Third-party dependencies retain their own licence terms. AutoMapper's licence states that version 16
 source and binaries are governed by the
