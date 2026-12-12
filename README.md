@@ -50,9 +50,13 @@ marked as upstream examples and do not install this fork.
   parents and pool-wallet attribution when a miner omits a child payout address.
 - Versioned Ubuntu release archives, non-root containers and source-build paths.
 
-## Upstream binary installation example
+## Quick start
 
-This upstream-only example installs a NINJAK1DD release on a new **Ubuntu 26.04 x64** host, creates
+> **Upstream binary example:** The release archive and install commands in this section install
+> NINJAK1DD's published distribution, not ARQOP's fork. For ARQOP deployments, use the
+> GitHub Actions image `ghcr.io/arqop/miningcore:main`.
+
+This quick start installs the NINJAK1DD upstream binary release on a new **Ubuntu 26.04 x64** host, creates
 PostgreSQL, prepares the configuration, and runs Miningcore under systemd. Run each block only after
 the preceding check succeeds. Ubuntu 22.04 uses its separately built compatibility archive and
 different runtime packages; Ubuntu 24.04 is a source-build target. Use the
@@ -60,7 +64,7 @@ different runtime packages; Ubuntu 24.04 is a source-build target. Use the
 do not install ARQOP's fork. ARQOP deploys the GitHub Actions image described above.
 
 > [!IMPORTANT]
-> This upstream quick start pins the published `v0.3.0` stable release.
+> This quick start pins the published `v0.3.0` stable release.
 > The latest stable baseline remains v0.3.0 until a newer stable release is published.
 > For controlled candidate testing, read the
 > [v0.3.0 to v0.4.0-rc.1 upgrade guide](docs/upgrade-v0.4.0-rc.1.md).
@@ -602,7 +606,7 @@ The pool validates both addresses before authorising the worker. See the comment
 [configuration example](config.example.json) and read the
 [complete merged-mining guide](docs/merged-mining-litecoin-dogecoin.md) before enabling it.
 
-## Upstream binary releases and source builds
+## Build and installation
 
 ### Prebuilt Ubuntu x64 releases
 
@@ -888,13 +892,13 @@ The full release, checksum, provenance, container and update procedure is in the
 
 ## Database, configuration and manual source runs
 
-The [upstream binary installation example](#upstream-binary-installation-example) is the copy-paste path for a new prebuilt installation.
+The [Quick start](#quick-start) is the copy-paste path for a new prebuilt installation.
 To avoid competing procedures, detailed database creation, backup, migration, partitioning and
 recovery commands live only in the task-specific runbooks:
 
 | Task | Authoritative procedure |
 | --- | --- |
-| Create a new PostgreSQL database | [upstream binary example: create PostgreSQL](#4-create-postgresql-and-load-the-schema) |
+| Create a new PostgreSQL database | [Quick start: create PostgreSQL](#4-create-postgresql-and-load-the-schema) |
 | Create a PostgreSQL database from a source checkout | [Database guide: new installation](docs/database.md#new-installation) using `src/Miningcore/Persistence/Postgres/Scripts/createdb.sql` |
 | Upgrade an existing release and database | [Release upgrade or rollback](docs/releases.md#upgrade-or-roll-back) |
 | Enable pooled accounting or PPS | [PPS database prerequisites](docs/pps.md#database-prerequisites) |
