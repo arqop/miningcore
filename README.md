@@ -65,7 +65,7 @@ do not install ARQOP's fork. ARQOP deploys the GitHub Actions image described ab
 
 > [!IMPORTANT]
 > This quick start pins the published `v0.3.0` stable release.
-> The latest stable baseline remains v0.3.0 until a newer stable release is published.
+> The NINJAK1DD upstream stable baseline remains v0.3.0 until that project publishes a newer stable release.
 > For controlled candidate testing, read the
 > [v0.3.0 to v0.4.0-rc.1 upgrade guide](docs/upgrade-v0.4.0-rc.1.md).
 > Select `v0.4.0-rc.1` only if its release page and required assets are available;
@@ -755,12 +755,13 @@ confirm it works:
 
 ```console
 sudo docker run --rm hello-world
-MININGCORE_VERSION=v0.3.0  # Replace with the published release you selected.
-sudo docker pull ghcr.io/ninjak1dd/miningcore:${MININGCORE_VERSION}
+MININGCORE_IMAGE=ghcr.io/arqop/miningcore:main
+sudo docker pull "$MININGCORE_IMAGE"
 ```
 
-Pin a published version rather than copying the example version indefinitely. Copy and edit the
-configuration, then run the image. This example uses a fixed Docker bridge gateway, publishes the
+This example tracks the latest successful `main` build. For a fixed deployment, pin the reviewed
+image digest shown by GitHub Container Registry. Copy and edit the configuration, then run the
+image. This example uses a fixed Docker bridge gateway, publishes the
 public API, binds the admin and metrics ports to host loopback, and publishes the merged-mining LTC
 Stratum port. Publish every additional port used by your configuration:
 
@@ -769,10 +770,10 @@ follow the [container upgrade guide](docs/upgrade-v0.4.0-rc.1.md#container-upgra
 service environment and persistent state; do not rerun the new-install downloads over them.
 
 ```console
-MININGCORE_VERSION=v0.3.0  # Replace with the published release you selected.
+MININGCORE_IMAGE=ghcr.io/arqop/miningcore:main
 sudo mkdir -p /etc/miningcore /var/lib/miningcore
 sudo curl -fL \
-  https://raw.githubusercontent.com/NINJAK1DD/miningcore/${MININGCORE_VERSION}/config.example.json \
+  https://raw.githubusercontent.com/arqop/miningcore/main/config.example.json \
   -o /etc/miningcore/config.json
 sudo chown root:10001 /etc/miningcore/config.json
 sudo chmod 0640 /etc/miningcore/config.json
@@ -816,7 +817,7 @@ sudo docker run -d \
   -p 3032:3032 \
   -v /etc/miningcore/config.json:/etc/miningcore/config.json:ro \
   -v /var/lib/miningcore:/var/lib/miningcore \
-  ghcr.io/ninjak1dd/miningcore:${MININGCORE_VERSION}
+  "$MININGCORE_IMAGE"
 ```
 
 To build the same source locally instead:
@@ -824,8 +825,8 @@ To build the same source locally instead:
 ```console
 git clone https://github.com/arqop/miningcore.git
 cd miningcore
-git checkout develop
-sudo docker build -t btcpool-miningcore:local .
+git checkout main
+sudo docker build -t ghcr.io/arqop/miningcore:local .
 ```
 
 Use current Docker with BuildKit. Local source builds allow 30 minutes per
@@ -849,7 +850,7 @@ sudo docker run -d \
   -p 3032:3032 \
   -v /etc/miningcore/config.json:/etc/miningcore/config.json:ro \
   -v /var/lib/miningcore:/var/lib/miningcore \
-  btcpool-miningcore:local
+  ghcr.io/arqop/miningcore:local
 ```
 
 Useful management commands:
