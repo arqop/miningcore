@@ -66,7 +66,6 @@ def validate(documents, baseline):
             errors.append(message)
 
     expected_assignments = {
-        'README.md': Counter({('MININGCORE_VERSION', 'v0.3.0'): 3}),
         'docs/releases.md': Counter({('MININGCORE_VERSION', 'v0.3.0'): 2,
                                      ('NEXT_VERSION', 'v0.4.0-rc.1'): 1,
                                      ('TAG', 'v0.4.0-rc.1'): 1}),
@@ -77,8 +76,16 @@ def validate(documents, baseline):
             r'^(?:export )?(MININGCORE_VERSION|TAG|NEXT_VERSION)=(\S+)',
             documents[name], re.MULTILINE))
         require(actual == expected, f'{name}: stale, missing or duplicated release assignment')
-    for name in ('README.md', 'docs/releases.md'):
-        require(STABLE_BOUNDARY in prose(documents[name]), f'{name}: missing stable baseline')
+    require(STABLE_BOUNDARY in prose(documents['docs/releases.md']),
+            'docs/releases.md: missing stable baseline')
+    readme = documents['README.md']
+    arqop_images = Counter(re.findall(r'^MININGCORE_IMAGE=(\S+)', readme, re.MULTILINE))
+    require(arqop_images == Counter({'ghcr.io/arqop/miningcore:main': 2}),
+            'README.md: ARQOP production image assignments must use the main image')
+    require('**ARQOP owns and maintains this repository.**' in readme,
+            'README.md: missing ARQOP ownership statement')
+    require("not ARQOP's fork." in prose(readme),
+            'README.md: upstream binary example must be clearly distinguished from ARQOP')
 
     release = documents['docs/releases.md']
     for level, title in headings(release):

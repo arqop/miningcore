@@ -806,18 +806,21 @@ git() {
             self.mutation('docs/database.md', fragment, 'Always run the full schema again.')
         self.mutation('docs/releases.md', 'Failed step: %s', 'Something failed: %s')
 
-    def test_each_stable_boundary_is_required(self):
-        for name in ('README.md', 'docs/releases.md'):
-            # Keep original line wrapping so this mutation tests both documents.
-            text = self.original[name]
-            self.mutation(name, next(line for line in text.splitlines()
-                                     if 'The latest stable baseline remains' in line), '')
+    def test_stable_boundary_is_required_in_release_guide(self):
+        text = self.original['docs/releases.md']
+        self.mutation('docs/releases.md', next(line for line in text.splitlines()
+                                               if 'The latest stable baseline remains' in line), '')
+
+    def test_readme_requires_arqop_owner_and_image(self):
+        self.mutation('README.md', '**ARQOP owns and maintains this repository.**',
+                      'This repository is maintained independently.')
+        self.mutation('README.md', 'MININGCORE_IMAGE=ghcr.io/arqop/miningcore:main',
+                      'MININGCORE_IMAGE=ghcr.io/other/miningcore:latest')
 
     def test_installation_version_inventory(self):
-        for name in ('README.md', 'docs/releases.md'):
-            for bad in ('v0.4.0-rc.1', 'v0.2.1', 'v0.3.0-stale'):
-                with self.subTest(name=name, bad=bad):
-                    self.mutation(name, 'MININGCORE_VERSION=v0.3.0', f'MININGCORE_VERSION={bad}')
+        for bad in ('v0.4.0-rc.1', 'v0.2.1', 'v0.3.0-stale'):
+            with self.subTest(name='docs/releases.md', bad=bad):
+                self.mutation('docs/releases.md', 'MININGCORE_VERSION=v0.3.0', f'MININGCORE_VERSION={bad}')
         self.mutation('docs/database.md', 'MININGCORE_VERSION=v0.4.0-rc.1', 'MININGCORE_VERSION=v0.3.0')
 
     def test_each_solo_row_is_protected_independently(self):
