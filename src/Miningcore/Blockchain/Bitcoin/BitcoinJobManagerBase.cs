@@ -591,7 +591,8 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
         try
         {
             var results = await rpc.ExecuteBatchAsync(logger, ct,
-                new RpcRequest(BitcoinCommands.GetConnectionCount)
+                new RpcRequest(BitcoinCommands.GetConnectionCount),
+                new RpcRequest(BitcoinCommands.GetMiningInfo)
             );
 
             if(results.Any(x => x.Error != null))
@@ -604,8 +605,15 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
 
             var connectionCountResponse = results[0].Response.ToObject<object>();
 
-            //BlockchainStats.NetworkHashrate = miningInfoResponse.NetworkHashps;
             BlockchainStats.ConnectedPeers = (int) (long) connectionCountResponse!;
+
+            // Older daemons may require the legacy peer-count path while still
+            // exposing the network hashrate through getmininginfo.
+            if(results[1].Error == null)
+            {
+                var miningInfoResponse = results[1].Response.ToObject<MiningInfo>();
+                BlockchainStats.NetworkHashrate = miningInfoResponse.NetworkHashps;
+            }
             UpdateNetworkHashrateFromDifficulty();
         }
 
