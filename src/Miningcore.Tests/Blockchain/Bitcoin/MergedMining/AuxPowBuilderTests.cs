@@ -29,6 +29,42 @@ public class AuxPowBuilderTests
     }
 
     [Fact]
+    public void BuildChainProofs_UsesFourLeafTreeForSameParityChainIds()
+    {
+        const string firstHash = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        const string secondHash = "101112131415161718191a1b1c1d1e1f000102030405060708090a0b0c0d0e0f";
+
+        // Mydogecoin (417) and Worldcoin (8287) both map to one leaf in a
+        // two-leaf tree. A four-leaf tree keeps their indices distinct.
+        var proof = AuxPowBuilder.BuildChainProofs(firstHash, 417, secondHash, 8287);
+        var commitment = AuxPowBuilder.BuildCoinbaseCommitment(firstHash, 417,
+            secondHash, 8287);
+
+        Assert.NotEqual(proof.FirstIndex, proof.SecondIndex);
+        Assert.Equal(2, proof.FirstBranch.Length);
+        Assert.Equal(2, proof.SecondBranch.Length);
+        Assert.Equal(proof.Root, ReconstructRoot(firstHash, proof.FirstBranch, proof.FirstIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(secondHash, proof.SecondBranch, proof.SecondIndex));
+        Assert.Equal(proof.Root, commitment.AsSpan(4, 32).ToArray());
+        Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(commitment.AsSpan(36, 4)));
+    }
+
+    private static byte[] ReconstructRoot(string hash, byte[][] branch, int index)
+    {
+        var current = hash.HexToByteArray();
+        using var sha256 = SHA256.Create();
+        foreach(var step in branch)
+        {
+            var pair = (index & 1) == 0
+                ? current.Concat(step).ToArray()
+                : step.Concat(current).ToArray();
+            current = sha256.ComputeHash(sha256.ComputeHash(pair));
+            index >>= 1;
+        }
+        return current;
+    }
+
+    [Fact]
     public void BuildAuxPow_SerializesCanonicalSingleChainProof()
     {
         var coinbase = new byte[] { 0x01, 0x02, 0x03 };
