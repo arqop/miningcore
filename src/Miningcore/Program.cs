@@ -98,22 +98,6 @@ public class Program : ProcessStatusBackgroundService
     internal const int MaxLogArchiveFiles = 4;
 
     internal static readonly TimeSpan HostShutdownTimeout = TimeSpan.FromSeconds(45);
-    private static readonly (string Symbol, string Address)[] DonationAddresses =
-    {
-        ("BTC", "bc1q94x9ncw62g09c80yr38jkewyn6cre3h473g54j"),
-        ("ETH", "0x4DE55672F0bBB88882A5a589b320eE40FfbdebF9"),
-        ("DOGE", "DQKEyZ2sTzcCPeeqzP4xUiPHzwtCS9LUTt"),
-        ("ZEC", "t1TbjCnoNdGWnwEt9QqCZvHuG3MsWf4Bj66"),
-        ("XMR", "43iiCs5pjvqbzYDvGSPgwtTdR4E4s996cSBsCSTe5HHbSrzr4HBosKZch8t7Fpg34" +
-            "DL9dNcN22T7H6JWEC23B9iDLAZqQsp"),
-        ("BCH", "bitcoincash:qzyvaurh8vlj22jvyhpdce6ld4lt3zfc3svyt665de"),
-        ("LTC", "ltc1qgnt28drw663gldx76zp3s28xl58wsp0ccv4vxg"),
-        ("KAS", "kaspa:qzdtdjatlzecrt9u4v22p5vgud6w6ylvemly9df6zpu0gp0yks9xxp24q79pu"),
-        ("ETC", "0x331e6c8d7Caae3Dd1136EefF6c828dBDe5ae64F0"),
-        ("FIRO", "aH1tURoFqY1quNraAtceE6YFPv3DLFo8zT"),
-        ("XEL", "xel:gt8m2j4al22k8ecp99uducy84vnhn2nlx6ftxjgw2rfr0hg5n47sqkec7n4"),
-        ("WART", "4701843e274a2a4dfbac59678cb693233274bf5fefcc4e46"),
-    };
     private static readonly AdminApiCredentialProvider adminApiCredentialProvider =
         new();
     private static readonly HashSet<string> RecoveryConfigurationProperties =
@@ -2092,30 +2076,12 @@ public class Program : ProcessStatusBackgroundService
  ██║╚██╔╝██║██║██║╚██╗██║██║██║╚██╗██║██║   ██║██║     ██║   ██║██╔══██╗██╔══╝
  ██║ ╚═╝ ██║██║██║ ╚████║██║██║ ╚████║╚██████╔╝╚██████╗╚██████╔╝██║  ██║███████╗
 ");
-        Console.WriteLine(" https://github.com/NINJAK1DD/miningcore\n");
-        Console.WriteLine(FormatDonationAddresses());
+        Console.WriteLine(FormatForkAttribution());
         Console.WriteLine();
     }
 
-    internal static string FormatDonationAddresses()
-    {
-        var result = new StringBuilder();
-
-        result.AppendLine(
-            " Donations to support development and maintenance of this NINJAK1DD Miningcore fork:");
-        result.AppendLine();
-
-        for(var i = 0; i < DonationAddresses.Length; i++)
-        {
-            var (symbol, address) = DonationAddresses[i];
-            result.Append($" {symbol,-4} - {address}");
-
-            if(i < DonationAddresses.Length - 1)
-                result.AppendLine();
-        }
-
-        return result.ToString();
-    }
+    internal static string FormatForkAttribution() =>
+        " ARQOP fork, maintained at https://github.com/arqop/miningcore";
 
     private static void ConfigureLogging(bool recoveryMode = false)
     {

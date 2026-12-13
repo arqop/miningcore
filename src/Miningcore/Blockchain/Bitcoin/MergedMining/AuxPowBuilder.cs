@@ -42,7 +42,9 @@ internal static class AuxPowBuilder
         offset += MergedMiningHeader.Length;
         proof.Root.CopyTo(result, offset);
         offset += proof.Root.Length;
-        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 2);
+        // A four-leaf tree avoids deterministic index collisions for chain IDs
+        // that share the same low bit (for example Mydogecoin 417 and Worldcoin 8287).
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 4);
         offset += sizeof(uint);
         BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
         return result;
@@ -75,21 +77,31 @@ internal static class AuxPowBuilder
             throw new ArgumentException("Auxiliary chains must have different chain IDs");
 
         const uint nonce = 0;
-        const int height = 1;
+        const int height = 2;
         var firstIndex = GetExpectedIndex(nonce, (uint) firstChainId, height);
         var secondIndex = GetExpectedIndex(nonce, (uint) secondChainId, height);
         if(firstIndex == secondIndex)
-            throw new InvalidOperationException("Auxiliary chain IDs collide in the two-chain AuxPoW tree");
+            throw new InvalidOperationException("Auxiliary chain IDs collide in the four-leaf AuxPoW tree");
 
         var first = firstHash.HexToByteArray();
         var second = secondHash.HexToByteArray();
-        var leaves = new byte[2][];
+        var leaves = Enumerable.Range(0, 4).Select(_ => new byte[32]).ToArray();
         leaves[firstIndex] = first;
         leaves[secondIndex] = second;
-        var root = DoubleSha256(leaves[0].Concat(leaves[1]).ToArray());
+        var level1 = new[]
+        {
+            DoubleSha256(leaves[0].Concat(leaves[1]).ToArray()),
+            DoubleSha256(leaves[2].Concat(leaves[3]).ToArray()),
+        };
+        var root = DoubleSha256(level1[0].Concat(level1[1]).ToArray());
+        byte[][] BranchFor(int index) => new[]
+        {
+            leaves[index ^ 1],
+            level1[(index >> 1) ^ 1],
+        };
         return (root,
-            new[] { leaves[1 - firstIndex] }, firstIndex,
-            new[] { leaves[1 - secondIndex] }, secondIndex);
+            BranchFor(firstIndex), firstIndex,
+            BranchFor(secondIndex), secondIndex);
     }
 
     public static (byte[] Root, byte[][] FirstBranch, int FirstIndex,
