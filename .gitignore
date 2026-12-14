@@ -117,6 +117,8 @@ $RECYCLE.BIN/
 logs/
 
 src/Miningcore/config.json
+/deploy/auroracoin/.env
+/deploy/auroracoin/config/
 src/Miningcore/config2.json
 /src/Miningcore/coins2.json
 
@@ -214,3 +216,7 @@ fabric.properties
 /*/*/*/*/*/*/*/*/*.o
 /*/*/*/*/*/*/*/*/*/*.o
 __pycache__/
+/deploy/auroracoin/**/*.bak-*
+/deploy/auroracoin/**/*.before-*
+/deploy/auroracoin/**/*.pre-*
+/deploy/auroracoin/web/

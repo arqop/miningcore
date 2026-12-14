@@ -1,0 +1,91 @@
+{
+  "zetacoin": {
+    "name": "Zetacoin",
+    "canonicalName": "Zetacoin",
+    "symbol": "ZET",
+    "networkHashrateTargetBlockTime": 30,
+    "hasTimeInCoinbase": true,
+    "hasEmptyBlockSignature": true,
+    "family": "bitcoin",
+    "website": "https://zetacoin.io/",
+    "github": "https://github.com/WikiMin3R/ZetacoinE",
+    "market": "https://www.coingecko.com/en/coins/zetacoin",
+    "twitter": "https://twitter.com/zetacoincom",
+    "telegram": "",
+    "discord": "https://discord.com/invite/TmjWPXP",
+    "coinbaseHasher": {
+      "hash": "sha256d"
+    },
+    "headerHasher": {
+      "hash": "scrypt",
+      "args": [
+        1024,
+        1
+      ]
+    },
+    "blockHasher": {
+      "hash": "reverse",
+      "args": [
+        {
+          "hash": "sha256d"
+        }
+      ]
+    },
+    "shareMultiplier": 65536,
+    "explorerBlockLink": "https://chainz.cryptoid.info/zet/block.dws?$height$.htm",
+    "explorerTxLink": "https://chainz.cryptoid.info/zet/tx.dws?{0}.htm",
+    "explorerAccountLink": "https://chainz.cryptoid.info/zet/address.dws?{0}.htm",
+    "requiresLegacyDaemon": true,
+    "coinbaseMinConfimations": 501
+  },
+  "joulecoin": {
+    "name": "Joulecoin",
+    "canonicalName": "Joulecoin",
+    "symbol": "XJO",
+    "family": "bitcoin",
+    "website": "https://joulecrypto.net",
+    "github": "https://github.com/arqop/joulecoin",
+    "coinbaseHasher": {
+      "hash": "sha256d"
+    },
+    "headerHasher": {
+      "hash": "sha256d"
+    },
+    "blockHasher": {
+      "hash": "reverse",
+      "args": [
+        {
+          "hash": "sha256d"
+        }
+      ]
+    },
+    "coinbaseIgnoreAuxFlags": true
+  },
+  "bullion256": {
+    "name": "Bullion256",
+    "canonicalName": "Bullion256",
+    "symbol": "BUL",
+    "networkHashrateTargetBlockTime": 600,
+    "family": "bitcoin",
+    "website": "https://bullion256.org/",
+    "github": "https://github.com/arqop/bullion256",
+    "coinbaseHasher": {
+      "hash": "sha256d"
+    },
+    "headerHasher": {
+      "hash": "sha256d"
+    },
+    "blockHasher": {
+      "hash": "reverse",
+      "args": [
+        {
+          "hash": "sha256d"
+        }
+      ]
+    },
+    "coinbaseIgnoreAuxFlags": true,
+    "explorerBlockLink": "https://explorer.bullion256.org/block/$hash$",
+    "explorerTxLink": "https://explorer.bullion256.org/tx/{0}",
+    "explorerAccountLink": "https://explorer.bullion256.org/address/{0}"
+  }
+}

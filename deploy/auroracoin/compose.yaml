@@ -1,0 +1,112 @@
+name: arqop-pool
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: miningcore
+      POSTGRES_USER: miningcore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U miningcore -d miningcore"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - pool
+
+  miningcore:
+    image: ghcr.io/arqop/miningcore:main
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./config/config.json:/etc/miningcore/config.json:ro
+      - ./coin-overrides.json:/etc/miningcore/coin-overrides.json:ro
+      - miningcore-data:/var/lib/miningcore
+    ports:
+      - "8875:8875/tcp"
+      - "8876:8876/tcp"
+      - "8885:8885/tcp"
+      - "8886:8886/tcp"
+      - "8890:8890/tcp"
+      - "8891:8891/tcp"
+      - "5555:5555/tcp"
+    networks:
+      pool: {}
+      auroracoin-rpc: {}
+      terracoin-rpc: {}
+      bitcoin-rpc: {}
+      ixcoin-rpc: {}
+      unobtanium-rpc: {}
+      namecoin-rpc: {}
+      zetacoin-rpc: {}
+      joulecoin-rpc: {}
+      bullion256-rpc:
+        ipv4_address: 10.240.14.4
+
+  web:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    depends_on:
+      - miningcore
+    volumes:
+      - "${POOL_UI_SOURCE:?set POOL_UI_SOURCE in .env}:/usr/share/nginx/html:ro"
+      - ./web.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    expose:
+      - "1880"
+    networks:
+      pool: {}
+      proxy:
+        ipv4_address: 10.240.44.3
+        aliases:
+          - arqop-pool-web
+
+networks:
+  pool:
+    internal: true
+  auroracoin-rpc:
+    external: true
+    name: arqop-stack_auroracoin_rpc_backend
+  terracoin-rpc:
+    external: true
+    name: arqop-stack_terracoin_rpc_backend
+  bitcoin-rpc:
+    external: true
+    name: bitcoin-tor-stack_backend
+  ixcoin-rpc:
+    external: true
+    name: arqop-stack_ixcoin_rpc_backend
+  proxy:
+    external: true
+    name: arqop-pool-proxy
+  unobtanium-rpc:
+    external: true
+    name: arqop-stack_unobtanium_rpc_backend
+  namecoin-rpc:
+    external: true
+    name: arqop-stack_namecoin_rpc_backend
+  joulecoin-rpc:
+    external: true
+    name: arqop-stack_joulecoin_rpc_backend
+
+  zetacoin-rpc:
+    external: true
+    name: arqop-stack_zetacoin_rpc_backend
+  bullion256-rpc:
+    external: true
+    name: arqop-stack_bullion256_rpc_backend
+
+volumes:
+  postgres-data:
+    external: true
+    name: auroracoin_postgres-data
+  miningcore-data:
+    external: true
+    name: auroracoin_miningcore-data

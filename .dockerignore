@@ -9,7 +9,14 @@
 /pool.json
 /.env
 /.env.*
+**/.env
+**/.env.*
+/deploy/auroracoin/config/
 /.vs/
 /.vscode/
 **/__pycache__/
 **/*.pyc
+/deploy/auroracoin/**/*.bak-*
+/deploy/auroracoin/**/*.before-*
+/deploy/auroracoin/**/*.pre-*
+/deploy/auroracoin/web/
