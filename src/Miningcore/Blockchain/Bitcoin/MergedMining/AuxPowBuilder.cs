@@ -40,7 +40,7 @@ internal static class AuxPowBuilder
         var offset = 0;
         MergedMiningHeader.CopyTo(result, offset);
         offset += MergedMiningHeader.Length;
-        proof.Root.CopyTo(result, offset);
+        CopyCoinbaseRoot(proof.Root, result, offset);
         offset += proof.Root.Length;
         // A four-leaf tree avoids deterministic index collisions for chain IDs
         // that share the same low bit (for example Mydogecoin 417 and Worldcoin 8287).
@@ -59,7 +59,7 @@ internal static class AuxPowBuilder
         var offset = 0;
         MergedMiningHeader.CopyTo(result, offset);
         offset += MergedMiningHeader.Length;
-        proof.Root.CopyTo(result, offset);
+        CopyCoinbaseRoot(proof.Root, result, offset);
         offset += proof.Root.Length;
         BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 4);
         offset += sizeof(uint);
@@ -83,8 +83,8 @@ internal static class AuxPowBuilder
         if(firstIndex == secondIndex)
             throw new InvalidOperationException("Auxiliary chain IDs collide in the four-leaf AuxPoW tree");
 
-        var first = firstHash.HexToByteArray();
-        var second = secondHash.HexToByteArray();
+        var first = AuxiliaryHashToInternalBytes(firstHash);
+        var second = AuxiliaryHashToInternalBytes(secondHash);
         var leaves = Enumerable.Range(0, 4).Select(_ => new byte[32]).ToArray();
         leaves[firstIndex] = first;
         leaves[secondIndex] = second;
@@ -125,7 +125,7 @@ internal static class AuxPowBuilder
 
         var leaves = Enumerable.Range(0, 4).Select(_ => new byte[32]).ToArray();
         for(var i = 0; i < hashes.Length; i++)
-            leaves[indices[i]] = hashes[i].HexToByteArray();
+            leaves[indices[i]] = AuxiliaryHashToInternalBytes(hashes[i]);
         var level1 = new[]
         {
             DoubleSha256(leaves[0].Concat(leaves[1]).ToArray()),
@@ -149,7 +149,7 @@ internal static class AuxPowBuilder
         var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
         var offset = 0;
         MergedMiningHeader.CopyTo(result, offset); offset += MergedMiningHeader.Length;
-        proof.Root.CopyTo(result, offset); offset += proof.Root.Length;
+        CopyCoinbaseRoot(proof.Root, result, offset); offset += proof.Root.Length;
         BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 8); offset += sizeof(uint);
         BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
         return result;
@@ -166,12 +166,28 @@ internal static class AuxPowBuilder
         var indices = ids.Select(id => GetExpectedIndex(nonce, (uint) id, height)).ToArray();
         if(indices.Distinct().Count() != indices.Length) throw new InvalidOperationException("Auxiliary chain IDs collide in the eight-leaf AuxPoW tree");
         var leaves = Enumerable.Range(0, 8).Select(_ => new byte[32]).ToArray();
-        for(var i = 0; i < hashes.Length; i++) leaves[indices[i]] = hashes[i].HexToByteArray();
+        for(var i = 0; i < hashes.Length; i++) leaves[indices[i]] = AuxiliaryHashToInternalBytes(hashes[i]);
         var level1 = Enumerable.Range(0, 4).Select(i => DoubleSha256(leaves[i*2].Concat(leaves[i*2+1]).ToArray())).ToArray();
         var level2 = Enumerable.Range(0, 2).Select(i => DoubleSha256(level1[i*2].Concat(level1[i*2+1]).ToArray())).ToArray();
         var root = DoubleSha256(level2[0].Concat(level2[1]).ToArray());
         byte[][] Branch(int index) => new[] { leaves[index ^ 1], level1[(index >> 1) ^ 1], level2[(index >> 2) ^ 1] };
         return (root, Branch(indices[0]), indices[0], Branch(indices[1]), indices[1], Branch(indices[2]), indices[2], Branch(indices[3]), indices[3]);
+    }
+
+    private static byte[] AuxiliaryHashToInternalBytes(string hash)
+    {
+        var bytes = hash.HexToByteArray();
+        Array.Reverse(bytes);
+        return bytes;
+    }
+
+    private static void CopyCoinbaseRoot(byte[] internalRoot, byte[] destination, int offset)
+    {
+        // AuxPoW's uint256 merkle operations use serialized little-endian bytes.
+        // Dogecoin-style validation reverses the computed root before matching the
+        // merged-mining commitment in the parent coinbase script.
+        for(var i = 0; i < internalRoot.Length; i++)
+            destination[offset + i] = internalRoot[internalRoot.Length - 1 - i];
     }
 
     private static int GetExpectedIndex(uint nonce, uint chainId, int height)

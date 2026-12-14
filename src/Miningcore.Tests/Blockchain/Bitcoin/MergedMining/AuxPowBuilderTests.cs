@@ -45,13 +45,14 @@ public class AuxPowBuilderTests
         Assert.Equal(2, proof.SecondBranch.Length);
         Assert.Equal(proof.Root, ReconstructRoot(firstHash, proof.FirstBranch, proof.FirstIndex));
         Assert.Equal(proof.Root, ReconstructRoot(secondHash, proof.SecondBranch, proof.SecondIndex));
-        Assert.Equal(proof.Root, commitment.AsSpan(4, 32).ToArray());
+        Assert.Equal(proof.Root.Reverse().ToArray(), commitment.AsSpan(4, 32).ToArray());
         Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(commitment.AsSpan(36, 4)));
     }
 
     private static byte[] ReconstructRoot(string hash, byte[][] branch, int index)
     {
         var current = hash.HexToByteArray();
+        Array.Reverse(current);
         using var sha256 = SHA256.Create();
         foreach(var step in branch)
         {
@@ -62,6 +63,32 @@ public class AuxPowBuilderTests
             index >>= 1;
         }
         return current;
+    }
+
+    [Fact]
+    public void BuildChainProofs_UsesInternalHashByteOrderForThreeAndFourChildren()
+    {
+        const string first = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        const string second = "101112131415161718191a1b1c1d1e1f000102030405060708090a0b0c0d0e0f";
+        const string third = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+        const string fourth = "303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f";
+
+        var three = AuxPowBuilder.BuildChainProofs(first, 417, second, 8287, third, 2);
+        Assert.Equal(three.Root, ReconstructRoot(first, three.FirstBranch, three.FirstIndex));
+        Assert.Equal(three.Root, ReconstructRoot(second, three.SecondBranch, three.SecondIndex));
+        Assert.Equal(three.Root, ReconstructRoot(third, three.ThirdBranch, three.ThirdIndex));
+        var threeCommitment = AuxPowBuilder.BuildCoinbaseCommitment(first, 417, second, 8287, third, 2);
+        Assert.Equal(three.Root.Reverse().ToArray(), threeCommitment.AsSpan(4, 32).ToArray());
+        Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(threeCommitment.AsSpan(36, 4)));
+
+        var four = AuxPowBuilder.BuildChainProofs(first, 417, second, 8287, third, 2, fourth, 4);
+        Assert.Equal(four.Root, ReconstructRoot(first, four.FirstBranch, four.FirstIndex));
+        Assert.Equal(four.Root, ReconstructRoot(second, four.SecondBranch, four.SecondIndex));
+        Assert.Equal(four.Root, ReconstructRoot(third, four.ThirdBranch, four.ThirdIndex));
+        Assert.Equal(four.Root, ReconstructRoot(fourth, four.FourthBranch, four.FourthIndex));
+        var fourCommitment = AuxPowBuilder.BuildCoinbaseCommitment(first, 417, second, 8287, third, 2, fourth, 4);
+        Assert.Equal(four.Root.Reverse().ToArray(), fourCommitment.AsSpan(4, 32).ToArray());
+        Assert.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(fourCommitment.AsSpan(36, 4)));
     }
 
     [Fact]
