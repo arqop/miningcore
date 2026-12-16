@@ -73,7 +73,9 @@ public class BitcoinPool : PoolBase
         Enabled,
         TemplateDisabled,
         InvalidMinerMask,
+        InvalidMinimumBitCount,
         DisjointMask,
+        InsufficientMaskBits,
     }
 
     internal readonly record struct VersionRollingNegotiation(
@@ -652,6 +654,13 @@ public class BitcoinPool : PoolBase
                     ConfigureMinimumDiff(connection, context, extensionParams, result, validatedMinimumDifficulty);
                     break;
 
+                case BitcoinStratumExtensions.SubscribeExtranonce:
+                    // Extranonce1 is stable for the life of a connection. Until
+                    // Miningcore can publish a changed extranonce with a matching
+                    // job, this optional extension must be declined explicitly.
+                    result[extension] = false;
+                    break;
+
                 default:
                     // BIP310 requires a result for every requested extension.
                     result[extension] = false;
@@ -688,8 +697,17 @@ public class BitcoinPool : PoolBase
     {
         var hasRequestedMask = extensionParams.TryGetValue(
             BitcoinStratumExtensions.VersionRollingMask, out var requestedMaskValue);
-        var negotiation = NegotiateVersionRolling(poolConfig.Template,
-            hasRequestedMask, requestedMaskValue);
+        var hasMinimumBitCount = extensionParams.TryGetValue(
+            BitcoinStratumExtensions.VersionRollingBits, out var requestedMinimumBitCountValue);
+        // Older miners omit this BIP310 field; treating that as zero preserves
+        // their existing version-rolling behavior while new clients can require a floor.
+        var minimumBitCount = 0;
+        var negotiation = hasMinimumBitCount && !TryReadVersionRollingMinimumBitCount(
+            requestedMinimumBitCountValue, out minimumBitCount)
+            ? new VersionRollingNegotiation(
+                VersionRollingNegotiationStatus.InvalidMinimumBitCount, null)
+            : NegotiateVersionRolling(poolConfig.Template,
+                hasRequestedMask, requestedMaskValue, minimumBitCount);
 
         ApplyVersionRollingNegotiation(context, result, negotiation);
 
@@ -701,8 +719,12 @@ public class BitcoinPool : PoolBase
                     "disabled by the coin-template policy",
                 VersionRollingNegotiationStatus.InvalidMinerMask =>
                     "declined because the miner supplied an invalid mask",
+                VersionRollingNegotiationStatus.InvalidMinimumBitCount =>
+                    "declined because the miner supplied an invalid minimum bit count",
                 VersionRollingNegotiationStatus.DisjointMask =>
                     "declined because the miner and pool masks are disjoint",
+                VersionRollingNegotiationStatus.InsufficientMaskBits =>
+                    "declined because the negotiated mask has fewer bits than the miner requires",
                 _ => throw new InvalidOperationException(
                     $"Unhandled version-rolling status {negotiation.Status}"),
             };
@@ -741,8 +763,19 @@ public class BitcoinPool : PoolBase
     }
 
     internal static VersionRollingNegotiation NegotiateVersionRolling(
-        CoinTemplate coin, bool hasRequestedMask, JToken requestedMaskValue)
+        CoinTemplate coin, bool hasRequestedMask, JToken requestedMaskValue) =>
+        NegotiateVersionRolling(coin, hasRequestedMask, requestedMaskValue, 0);
+
+    internal static VersionRollingNegotiation NegotiateVersionRolling(
+        CoinTemplate coin, bool hasRequestedMask, JToken requestedMaskValue,
+        int minimumBitCount)
     {
+        if(minimumBitCount < 0)
+        {
+            return new VersionRollingNegotiation(
+                VersionRollingNegotiationStatus.InvalidMinimumBitCount, null);
+        }
+
         if(coin is BitcoinTemplate {DisableVersionRolling: true})
         {
             return new VersionRollingNegotiation(
@@ -768,11 +801,37 @@ public class BitcoinPool : PoolBase
         // only the parent header; the auxiliary header remains daemon-owned.
         var mask = ResolveVersionRollingMask(coin, requestedMask);
 
-        return mask.HasValue
-            ? new VersionRollingNegotiation(
-                VersionRollingNegotiationStatus.Enabled, mask)
-            : new VersionRollingNegotiation(
+        if(!mask.HasValue)
+        {
+            return new VersionRollingNegotiation(
                 VersionRollingNegotiationStatus.DisjointMask, null);
+        }
+
+        if(System.Numerics.BitOperations.PopCount(mask.Value) < minimumBitCount)
+        {
+            return new VersionRollingNegotiation(
+                VersionRollingNegotiationStatus.InsufficientMaskBits, null);
+        }
+
+        return new VersionRollingNegotiation(
+            VersionRollingNegotiationStatus.Enabled, mask);
+    }
+
+    internal static bool TryReadVersionRollingMinimumBitCount(JToken value,
+        out int minimumBitCount)
+    {
+        minimumBitCount = 0;
+
+        if(value?.Type != JTokenType.Integer ||
+           !int.TryParse(value.ToString(Formatting.None), NumberStyles.None,
+               CultureInfo.InvariantCulture, out minimumBitCount) ||
+           minimumBitCount < 0)
+        {
+            minimumBitCount = 0;
+            return false;
+        }
+
+        return true;
     }
 
     internal static bool TryParseRequestedVersionRollingMask(JToken value,
@@ -1266,7 +1325,10 @@ public class BitcoinPool : PoolBase
                     // Nicehash's stupid validator insists on "error" property present
                     // in successful responses which is a violation of the JSON-RPC spec
                     // [Respect the goddamn standards Nicehack :(]
-                    var response = new JsonRpcResponse<object>(true, request.Id);
+                    // Miningcore keeps extranonce1 stable for each connection and
+                    // does not send mining.set_extranonce. Decline the optional
+                    // capability instead of acknowledging updates we cannot publish.
+                    var response = new JsonRpcResponse<object>(false, request.Id);
 
                     if(context.IsNicehash || poolConfig.EnableAsicBoost == true)
                     {
