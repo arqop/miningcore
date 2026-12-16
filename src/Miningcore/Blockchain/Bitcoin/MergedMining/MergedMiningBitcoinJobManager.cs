@@ -1702,10 +1702,24 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         logger.Info(() => $"Submitting auxiliary block {template.Height} [{template.Hash}]");
 
         var submitMethod = mergedMiningConfig.LegacyGetAuxBlock ? "getauxblock" : SubmitAuxBlock;
+        var submitTimer = Stopwatch.StartNew();
+        logger.Info(() => "AuxPoW submission started " + new JObject
+        {
+            ["poolId"] = auxiliaryPoolConfig.Id,
+            ["coin"] = auxiliaryCoin.Name,
+            ["height"] = template.Height,
+            ["blockHash"] = RpcConsumerDiagnostics.BlockHash(template.Hash),
+            ["parentHeaderHex"] = SanitizeAuxiliaryDiagnosticText(result.ParentHeaderHex, 160),
+            ["rpcMethod"] = submitMethod,
+        }.ToString(Formatting.None));
+
         var submitResponse = await auxiliaryRpc.ExecuteAsync<JToken>(logger, submitMethod, ct,
             new object[] { template.Hash, result.AuxPowHex });
 
         var submissionResult = ClassifyAuxiliarySubmissionResponse(submitResponse);
+        LogAuxiliarySubmissionResponse(auxiliaryPoolConfig.Id, auxiliaryCoin.Name,
+            template.Height, template.Hash, submitMethod, submitResponse,
+            submissionResult, submitTimer.ElapsedMilliseconds);
         var accepted = mergedMiningConfig.LegacyGetAuxBlock &&
             submissionResult == AuxiliarySubmissionResult.Accepted;
         var uncertain = false;
@@ -1714,7 +1728,8 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
            (!mergedMiningConfig.LegacyGetAuxBlock || submissionResult == AuxiliarySubmissionResult.Ambiguous))
         {
             var lookupResult = await GetAuxiliaryBlockLookupResultAsync(template.Hash,
-                result.ParentHeaderHex, ct);
+                result.ParentHeaderHex, ct, poolId: auxiliaryPoolConfig.Id,
+                coinName: auxiliaryCoin.Name, height: template.Height);
             (accepted, uncertain) = ClassifyAuxiliarySubmissionOutcome(
                 submissionResult, lookupResult);
 
@@ -1724,6 +1739,29 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 logger.Warn(() => $"Auxiliary block {template.Height} [{template.Hash}] is active, but was accepted with a different parent proof");
             else if(lookupResult == AuxiliaryBlockLookupResult.Orphaned)
                 logger.Warn(() => $"Auxiliary block {template.Height} [{template.Hash}] is known by the daemon but is not active");
+        }
+        else if(submissionResult == AuxiliarySubmissionResult.Rejected)
+        {
+            // A rejection can mean a genuine invalid proof or a same-height race where
+            // another submitter already placed this exact child block on-chain. Query the
+            // daemon for evidence, but keep the original rejection/accounting semantics.
+            try
+            {
+                await GetAuxiliaryBlockLookupResultAsync(template.Hash,
+                    result.ParentHeaderHex, ct, poolId: auxiliaryPoolConfig.Id,
+                    coinName: auxiliaryCoin.Name, height: template.Height);
+            }
+            catch(Exception ex)
+            {
+                logger.Warn(() => "AuxPoW rejection follow-up lookup failed " + new JObject
+                {
+                    ["poolId"] = auxiliaryPoolConfig.Id,
+                    ["coin"] = auxiliaryCoin.Name,
+                    ["height"] = template.Height,
+                    ["blockHash"] = RpcConsumerDiagnostics.BlockHash(template.Hash),
+                    ["failure"] = RpcConsumerDiagnostics.Failure(ex),
+                }.ToString(Formatting.None));
+            }
         }
 
         if(!accepted && !uncertain)
@@ -1995,13 +2033,118 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
     }
 
     private async Task<AuxiliaryBlockLookupResult> GetAuxiliaryBlockLookupResultAsync(
-        string blockHash, string parentHeaderHex, CancellationToken ct, RpcClient rpc = null)
+        string blockHash, string parentHeaderHex, CancellationToken ct, RpcClient rpc = null,
+        string poolId = null, string coinName = null, uint? height = null)
     {
         using var cts = CreateAmbiguousLookupCancellationTokenSource(ct);
-        var response = await (rpc ?? auxiliaryRpc).ExecuteAsync<DaemonBlock>(logger,
-            BitcoinCommands.GetBlock, cts.Token, new object[] { blockHash });
+        var lookupTimer = Stopwatch.StartNew();
+        RpcResponse<DaemonBlock> response = null;
 
-        return ClassifyAuxiliaryBlockLookup(blockHash, parentHeaderHex, response);
+        try
+        {
+            response = await (rpc ?? auxiliaryRpc).ExecuteAsync<DaemonBlock>(logger,
+                BitcoinCommands.GetBlock, cts.Token, new object[] { blockHash });
+        }
+        catch(Exception ex)
+        {
+            logger.Warn(() => "AuxPoW block lookup failed " + new JObject
+            {
+                ["poolId"] = poolId,
+                ["coin"] = coinName,
+                ["height"] = height,
+                ["blockHash"] = RpcConsumerDiagnostics.BlockHash(blockHash),
+                ["rpcMethod"] = BitcoinCommands.GetBlock,
+                ["failure"] = RpcConsumerDiagnostics.Failure(ex),
+                ["elapsedMs"] = lookupTimer.ElapsedMilliseconds,
+            }.ToString(Formatting.None));
+            throw;
+        }
+
+        var lookupResult = ClassifyAuxiliaryBlockLookup(blockHash, parentHeaderHex, response);
+        var block = response?.Response;
+        var daemonError = response?.Error;
+        logger.Log(lookupResult is AuxiliaryBlockLookupResult.Unavailable or AuxiliaryBlockLookupResult.MissingProof
+                ? NLog.LogLevel.Warn : NLog.LogLevel.Info,
+            "AuxPoW block lookup result " + new JObject
+            {
+                ["poolId"] = poolId,
+                ["coin"] = coinName,
+                ["height"] = height,
+                ["blockHash"] = RpcConsumerDiagnostics.BlockHash(blockHash),
+                ["rpcMethod"] = BitcoinCommands.GetBlock,
+                ["classification"] = lookupResult.ToString(),
+                ["daemonBlockHash"] = RpcConsumerDiagnostics.BlockHash(block?.Hash),
+                ["confirmations"] = block?.Confirmations,
+                ["acceptedParentHeaderHex"] = SanitizeAuxiliaryDiagnosticText(block?.AuxPow?.ParentBlock, 160),
+                ["errorCode"] = daemonError?.Code,
+                ["errorMessage"] = SanitizeAuxiliaryDiagnosticText(daemonError?.Message, 512),
+                ["errorData"] = SafeAuxiliaryDiagnosticData(daemonError?.Data),
+                ["elapsedMs"] = lookupTimer.ElapsedMilliseconds,
+            }.ToString(Formatting.None));
+
+        return lookupResult;
+    }
+
+    private void LogAuxiliarySubmissionResponse(string poolId, string coinName,
+        uint height, string blockHash, string rpcMethod, RpcResponse<JToken> response,
+        AuxiliarySubmissionResult outcome, long elapsedMs)
+    {
+        var daemonError = response?.Error;
+        var result = response?.Response;
+        logger.Log(outcome == AuxiliarySubmissionResult.Rejected
+                ? NLog.LogLevel.Warn : NLog.LogLevel.Info,
+            "AuxPoW submission response " + new JObject
+            {
+                ["poolId"] = poolId,
+                ["coin"] = coinName,
+                ["height"] = height,
+                ["blockHash"] = RpcConsumerDiagnostics.BlockHash(blockHash),
+                ["rpcMethod"] = rpcMethod,
+                ["classification"] = outcome.ToString(),
+                ["resultType"] = result?.Type.ToString(),
+                ["booleanResult"] = result?.Type == JTokenType.Boolean ? result.Value<bool>() : null,
+                ["errorCode"] = daemonError?.Code,
+                ["errorMessage"] = SanitizeAuxiliaryDiagnosticText(daemonError?.Message, 512),
+                ["errorData"] = SafeAuxiliaryDiagnosticData(daemonError?.Data),
+                ["elapsedMs"] = elapsedMs,
+            }.ToString(Formatting.None));
+    }
+
+    private static JToken SafeAuxiliaryDiagnosticData(object data)
+    {
+        if(data == null)
+            return null;
+
+        string serialized;
+        try
+        {
+            serialized = data is JToken token
+                ? token.ToString(Formatting.None)
+                : JsonConvert.SerializeObject(data);
+        }
+        catch
+        {
+            serialized = "[unserializable daemon error data]";
+        }
+
+        return new JValue(SanitizeAuxiliaryDiagnosticText(serialized, 1024));
+    }
+
+    private static string SanitizeAuxiliaryDiagnosticText(string value, int maxLength)
+    {
+        if(string.IsNullOrEmpty(value))
+            return value;
+
+        var sanitized = new string(value.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        sanitized = System.Text.RegularExpressions.Regex.Replace(sanitized,
+            @"(?i)(https?://)[^/\s@]+@", "$1[redacted]@");
+        sanitized = System.Text.RegularExpressions.Regex.Replace(sanitized,
+            @"(?i)(password|passwd|authorization|token|secret|cookie)\s*[""']?\s*[:=]\s*[""']?[^,""'\s}]+",
+            "$1=[redacted]");
+
+        return sanitized.Length <= maxLength
+            ? sanitized
+            : sanitized[..maxLength] + "...";
     }
 
     internal static CancellationTokenSource CreateAmbiguousLookupCancellationTokenSource(
