@@ -18,7 +18,7 @@ using NBitcoin;
 namespace Miningcore.Blockchain.Bitcoin.MergedMining;
 
 [CoinFamily(CoinFamily.Bitcoin)]
-public class MergedMiningBitcoinPool : BitcoinPool
+public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvider
 {
     public MergedMiningBitcoinPool(IComponentContext ctx,
         JsonSerializerSettings serializerSettings,
@@ -41,6 +41,15 @@ public class MergedMiningBitcoinPool : BitcoinPool
     private PoolConfig quinaryAuxiliaryPoolConfig;
 
     private bool MergedMiningEnabled => mergedMiningConfig?.Enabled == true;
+
+    public bool TryGetAuxiliaryMiningMetrics(string auxiliaryPoolId, out AuxiliaryMiningMetrics metrics)
+    {
+        if(manager is MergedMiningBitcoinJobManager mergedManager)
+            return mergedManager.TryGetAuxiliaryMiningMetrics(auxiliaryPoolId, out metrics);
+
+        metrics = null;
+        return false;
+    }
 
     public override async Task RunAsync(CancellationToken ct)
     {

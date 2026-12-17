@@ -132,6 +132,49 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
     protected override bool PollJobsWithBlockTemplateStream => MergedMiningEnabled;
 
+    public bool TryGetAuxiliaryMiningMetrics(string auxiliaryPoolId, out AuxiliaryMiningMetrics metrics)
+    {
+        metrics = null;
+        var current = Volatile.Read(ref currentJob);
+        if(current is not MergedMiningBitcoinJob job)
+            return false;
+
+        AuxBlockTemplate template;
+        double difficulty;
+        if(string.Equals(auxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.AuxiliaryBlockTemplate;
+            difficulty = job.AuxiliaryDifficulty;
+        }
+        else if(string.Equals(secondaryAuxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.SecondaryAuxiliaryBlockTemplate;
+            difficulty = job.SecondaryAuxiliaryDifficulty;
+        }
+        else if(string.Equals(tertiaryAuxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.TertiaryAuxiliaryBlockTemplate;
+            difficulty = job.TertiaryAuxiliaryDifficulty;
+        }
+        else if(string.Equals(quaternaryAuxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.QuaternaryAuxiliaryBlockTemplate;
+            difficulty = job.QuaternaryAuxiliaryDifficulty;
+        }
+        else if(string.Equals(quinaryAuxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.QuinaryAuxiliaryBlockTemplate;
+            difficulty = job.QuinaryAuxiliaryDifficulty;
+        }
+        else
+            return false;
+        if(template == null || !double.IsFinite(difficulty) || difficulty <= 0)
+            return false;
+
+        metrics = new AuxiliaryMiningMetrics(poolConfig.Id, template.Height, template.ChainId, difficulty);
+        return true;
+    }
+
     public override void Configure(PoolConfig pc, ClusterConfig cc)
     {
         // Validate the shared contract before template casts or daemon setup.

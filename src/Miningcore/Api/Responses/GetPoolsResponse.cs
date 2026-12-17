@@ -88,6 +88,10 @@ public partial class PoolInfo
     public PoolStats PoolStats { get; set; }
 
     public BlockchainStats NetworkStats { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuxiliaryMiningInfo AuxiliaryMining { get; set; }
+
     public MinerPerformanceStats[] TopMiners { get; set; }
     public decimal TotalPaid { get; set; }
     public uint TotalBlocks { get; set; }
@@ -96,6 +100,14 @@ public partial class PoolInfo
     public decimal BlockReward { get; set; }
     public DateTime? LastPoolBlockTime { get; set; }
     public double PoolEffort { get; set; }
+}
+
+public class AuxiliaryMiningInfo
+{
+    public string ParentPoolId { get; set; }
+    public uint Height { get; set; }
+    public int ChainId { get; set; }
+    public double Difficulty { get; set; }
 }
 
 public class GetPoolsResponse
