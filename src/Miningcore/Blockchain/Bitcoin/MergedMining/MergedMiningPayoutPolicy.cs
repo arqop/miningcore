@@ -86,6 +86,38 @@ internal static class MergedMiningPayoutPolicy
         return auxiliary;
     }
 
+    internal static PoolConfig ValidateQuinary(PoolConfig parent, ClusterConfig cluster)
+    {
+        var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
+        if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.QuinaryAuxPoolId))
+            return null;
+        if(string.IsNullOrWhiteSpace(merged.AuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.SecondaryAuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.TertiaryAuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.QuaternaryAuxPoolId))
+            throw new PoolStartupException("The fifth merged-mining child requires all four preceding children", parent.Id);
+        if(new[] { merged.AuxiliaryChainId, merged.SecondaryAuxiliaryChainId, merged.TertiaryAuxiliaryChainId, merged.QuaternaryAuxiliaryChainId, merged.QuinaryAuxiliaryChainId }.Distinct().Count() != 5)
+            throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
+        var auxiliary = cluster.Pools.FirstOrDefault(pool =>
+            string.Equals(pool.Id, merged.QuinaryAuxPoolId, StringComparison.OrdinalIgnoreCase));
+        if(auxiliary == null || !auxiliary.Enabled || !auxiliary.AuxiliaryOnly ||
+           auxiliary.EnableInternalStratum == true)
+            throw new PoolStartupException($"Merged-mining quinary auxiliary pool '{merged.QuinaryAuxPoolId}' must exist, be enabled, and have no standalone Stratum listener", parent.Id);
+        EnsurePaymentProcessing(auxiliary, "quinary auxiliary");
+        if(auxiliary.Template is not BitcoinTemplate coin ||
+           !string.Equals(coin.Symbol, merged.QuinaryAuxiliarySymbol, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException($"Merged-mining quinary auxiliary pool '{auxiliary.Id}' must use {merged.QuinaryAuxiliarySymbol}", parent.Id);
+        if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
+            throw new PoolStartupException($"Merged-mining quinary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.QuinaryAddressParameter) ||
+           merged.QuinaryAddressParameter.Equals(merged.AddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.QuinaryAddressParameter.Equals(merged.SecondaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.QuinaryAddressParameter.Equals(merged.TertiaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.QuinaryAddressParameter.Equals(merged.QuaternaryAddressParameter, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException("mergedMining.quinaryAddressParameter is invalid or duplicates another payout parameter", parent.Id);
+        return auxiliary;
+    }
+
     internal static PoolConfig Validate(PoolConfig parent, ClusterConfig cluster,
         bool requireAssignedTemplates)
     {
