@@ -18,7 +18,7 @@ using NBitcoin;
 namespace Miningcore.Blockchain.Bitcoin.MergedMining;
 
 [CoinFamily(CoinFamily.Bitcoin)]
-public class MergedMiningBitcoinPool : BitcoinPool
+public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvider
 {
     public MergedMiningBitcoinPool(IComponentContext ctx,
         JsonSerializerSettings serializerSettings,
@@ -38,8 +38,18 @@ public class MergedMiningBitcoinPool : BitcoinPool
     private PoolConfig secondaryAuxiliaryPoolConfig;
     private PoolConfig tertiaryAuxiliaryPoolConfig;
     private PoolConfig quaternaryAuxiliaryPoolConfig;
+    private PoolConfig quinaryAuxiliaryPoolConfig;
 
     private bool MergedMiningEnabled => mergedMiningConfig?.Enabled == true;
+
+    public bool TryGetAuxiliaryMiningMetrics(string auxiliaryPoolId, out AuxiliaryMiningMetrics metrics)
+    {
+        if(manager is MergedMiningBitcoinJobManager mergedManager)
+            return mergedManager.TryGetAuxiliaryMiningMetrics(auxiliaryPoolId, out metrics);
+
+        metrics = null;
+        return false;
+    }
 
     public override async Task RunAsync(CancellationToken ct)
     {
@@ -64,6 +74,7 @@ public class MergedMiningBitcoinPool : BitcoinPool
         secondaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateSecondary(pc, cc);
         tertiaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateTertiary(pc, cc);
         quaternaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuaternary(pc, cc);
+        quinaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuinary(pc, cc);
         base.Configure(pc, cc);
     }
 
@@ -108,6 +119,11 @@ public class MergedMiningBitcoinPool : BitcoinPool
             ? null
             : MergedMiningPasswordParser.GetValue(password,
                 mergedMiningConfig.TertiaryAddressParameter);
+        var quinaryAuxiliaryAddress = quinaryAuxiliaryPoolConfig == null
+            ? null
+            : MergedMiningPasswordParser.GetValue(password,
+                mergedMiningConfig.QuinaryAddressParameter);
+
         var quaternaryAuxiliaryAddress = quaternaryAuxiliaryPoolConfig == null
             ? null
             : MergedMiningPasswordParser.GetValue(password,
@@ -209,6 +225,24 @@ public class MergedMiningBitcoinPool : BitcoinPool
                 throw new StratumException(StratumError.Other, "quaternary auxiliary payout-address validation is temporarily unavailable");
             }
             mergedContext.QuaternaryAuxiliaryMiner = quaternaryAuxiliaryAddress;
+        }
+
+        if(quinaryAuxiliaryPoolConfig != null)
+        {
+            if(string.IsNullOrWhiteSpace(quinaryAuxiliaryAddress))
+                quinaryAuxiliaryAddress = quinaryAuxiliaryPoolConfig.Address;
+            var validation = await mergedManager.ValidateQuinaryAuxiliaryAddressAsync(quinaryAuxiliaryAddress, ct);
+            if(validation == AuxiliaryAddressValidation.Invalid)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Invalid, mergedMiningConfig.QuinaryAuxPoolId);
+                return false;
+            }
+            if(validation == AuxiliaryAddressValidation.Unavailable)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.ValidationUnavailable, mergedMiningConfig.QuinaryAuxPoolId);
+                throw new StratumException(StratumError.Other, "quinary auxiliary payout-address validation is temporarily unavailable");
+            }
+            mergedContext.QuinaryAuxiliaryMiner = quinaryAuxiliaryAddress;
         }
 
         if(directDestination != null)

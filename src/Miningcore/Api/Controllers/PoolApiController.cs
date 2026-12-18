@@ -12,6 +12,7 @@ using Miningcore.Api.Extensions;
 using Miningcore.Api.Middlewares;
 using Miningcore.Api.Responses;
 using Miningcore.Blockchain;
+using Miningcore.Blockchain.Bitcoin.Configuration;
 using Miningcore.Configuration;
 using Miningcore.Extensions;
 using Miningcore.Mining;
@@ -67,6 +68,7 @@ public class PoolApiController : ApiControllerBase
 
                 // map
                 var result = config.ToPoolInfo(mapper, stats, pool);
+                EnrichAuxiliaryMining(result, config);
 
                 // enrich
                 result.TotalPaid = await cf.Run(con => statsRepo.GetTotalPoolPaymentsAsync(con, config.Id, ct));
@@ -153,6 +155,7 @@ public class PoolApiController : ApiControllerBase
         {
             Pool = pool.ToPoolInfo(mapper, stats, poolInstance)
         };
+        EnrichAuxiliaryMining(response.Pool, pool);
 
         // enrich
         response.Pool.TotalPaid = await cf.Run(con => statsRepo.GetTotalPoolPaymentsAsync(con, pool.Id, ct));
@@ -182,6 +185,31 @@ public class PoolApiController : ApiControllerBase
             .ToArray();
 
         return response;
+    }
+
+    private void EnrichAuxiliaryMining(PoolInfo poolInfo, PoolConfig auxiliaryPool)
+    {
+        var parent = clusterConfig.Pools.FirstOrDefault(candidate =>
+        {
+            var merged = MergedMiningConfigLoader.GetNormalizedConfig(candidate);
+            return merged?.Enabled == true &&
+                new[] { merged.AuxPoolId, merged.SecondaryAuxPoolId, merged.TertiaryAuxPoolId,
+                    merged.QuaternaryAuxPoolId, merged.QuinaryAuxPoolId }
+                    .Any(id => string.Equals(id, auxiliaryPool.Id, StringComparison.OrdinalIgnoreCase));
+        });
+
+        if(parent == null || !pools.TryGetValue(parent.Id, out var parentInstance) ||
+            parentInstance is not IAuxiliaryMiningMetricsProvider provider ||
+            !provider.TryGetAuxiliaryMiningMetrics(auxiliaryPool.Id, out var metrics))
+            return;
+
+        poolInfo.AuxiliaryMining = new AuxiliaryMiningInfo
+        {
+            ParentPoolId = metrics.ParentPoolId,
+            Height = metrics.Height,
+            ChainId = metrics.ChainId,
+            Difficulty = metrics.Difficulty
+        };
     }
 
     internal static void ConfigurePayoutSchemeConfig(PoolInfo poolInfo,

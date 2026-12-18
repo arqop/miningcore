@@ -1,34 +1,28 @@
-# Zetacoin and Mydogecoin AuxPoW
+# Zetacoin Scrypt AuxPoW status
 
-Mydogecoin can be merged-mined by the existing Zetacoin Scrypt pool. Miners connect to the
-Zetacoin Stratum port; Miningcore adds the Mydogecoin AuxPoW commitment to Zetacoin jobs and submits
-valid child candidates with Mydogecoin's `submitauxblock` RPC. Mydogecoin has chain ID 417 and
-30-block coinbase maturity on mainnet.
+**Status (2026-12-18): paused.** Zetacoin remains the standalone Scrypt pool
+parent on TCP 8890. MYDOGE and Worldcoin are disconnected from Zetacoin AuxPoW,
+and their auxiliary pool entries are disabled. Their daemons and wallets remain
+available for future compatibility work.
 
-The Mydogecoin pool entry is auxiliary-only: keep it enabled for accounting and template creation,
-set `auxiliaryOnly` to `true`, set `enableInternalStratum` to `false`, and omit `ports`. It appears in
-the pool list and has no separate miner endpoint. Configure the existing Zetacoin pool with:
+The live audit found that Zetacoin's timestamped parent coinbase serialization
+does not match the standard transaction AuxPoW parsing expected by these child
+implementations. MYDOGE candidate submission logged
+`ReadCompactSize(): size too large`; source review found the same parsing
+incompatibility in Worldcoin, though no Worldcoin candidate reached submission.
+This is a format incompatibility, not evidence that either child chain or wallet
+is unavailable.
 
-```json
-"mergedMining": {
-  "enabled": true,
-  "auxPoolId": "mydogecoin-auxiliary-pplns",
-  "addressParameter": "mydoge",
-  "auxiliarySymbol": "MYDOGE",
-  "auxiliaryChainId": 417,
-  "legacyGetAuxBlock": false,
-  "requireAuxAddress": false
-}
-```
+After removing Zetacoin's `mergedMining` configuration and disabling both
+child entries, MiningCore restarted successfully. Zetacoin workers reconnected
+and accepted shares on TCP 8890. No Scrypt AuxPoW child work or child payouts
+are being routed right now. Public reachability of TCP 8890 was not rechecked.
 
-The child pool uses PPLNS with payment processing enabled and a pool-owned Mydogecoin wallet. A
-miner can opt into personal Mydogecoin payouts by adding `mydoge=<address>` to the Stratum password,
-for example `mydoge=YOUR_MYDOGE_ADDRESS`. If the parameter is absent, the miner still contributes
-to the Mydogecoin child work and the pool wallet receives the credited shares and any block reward.
-Invalid supplied addresses are rejected. Keep the normal 1% pool fee.
+The SHA-256d Bitcoin parent setup is separate and remains active, including
+CLC2. CLC2 blocks 34164, 34168, and 34264 were visible with AuxPoW proofs at
+chain index 14 for chain ID 16.
 
-The daemon must be synchronized and wallet-enabled for PPLNS payments. Miningcore reaches RPC only
-on the private Zetacoin RPC backend network; expose the Mydogecoin P2P port for peer discovery, but
-do not publish its RPC port. `createauxblock` templates are polled independently of Zetacoin tip
-updates, so the child should be listed in pool statistics while miners continue using only the
-Zetacoin port.
+Re-enable MYDOGE or Worldcoin only after selecting a compatible parent and
+passing an end-to-end child block submission and acceptance check. The current
+configuration is recorded in `config.template.json`; render a private runtime
+config from that template and the host's private `.env`.

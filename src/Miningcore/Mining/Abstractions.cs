@@ -3,6 +3,17 @@ using Miningcore.Configuration;
 
 namespace Miningcore.Mining;
 
+public sealed record AuxiliaryMiningMetrics(
+    string ParentPoolId,
+    uint Height,
+    int ChainId,
+    double Difficulty);
+
+public interface IAuxiliaryMiningMetricsProvider
+{
+    bool TryGetAuxiliaryMiningMetrics(string auxiliaryPoolId, out AuxiliaryMiningMetrics metrics);
+}
+
 public interface IMiningPool
 {
     PoolConfig Config { get; }

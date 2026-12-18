@@ -1,38 +1,38 @@
 # ARQOP Mining Pool deployment
 
 This directory contains the tracked deployment definition for the shared
-Miningcore and PostgreSQL stack on Elias. The production image is
-ghcr.io/arqop/miningcore:main; Compose does not build an image locally.
+MiningCore and PostgreSQL stack on Elias. The production image is pinned to
+`ghcr.io/arqop/miningcore:clc2-quinary-b599369319402516ab27dc07b77aa84d7dfc87d9`.
 
 ## What is deployed
 
-Miningcore loads its private runtime config from config/config.json. Generate
-that file from the tracked config.template.json and a private .env file with
-render_config.py. The template represents all 12 pool entries currently
-configured: direct Auroracoin, Terracoin, Bitcoin, Zetacoin, Joulecoin, and Bullion256
-entries, plus the AuxPoW reward entries. AuxPoW reward entries have no
-Stratum ports of their own. coin-overrides.json is tracked separately because
-it contains public coin metadata, not credentials.
+MiningCore loads its private runtime config from `config/config.json`. Generate
+that file from the tracked `config.template.json` and a private `.env` file
+with `render_config.py`. The template describes 13 pool entries: 10 enabled
+entries and three disabled entries (standalone Terracoin, MYDOGE auxiliary,
+and Worldcoin auxiliary). The live Scrypt route is Zetacoin on TCP 8890;
+MYDOGE and Worldcoin AuxPoW are paused. Bitcoin's SHA-256d parent serves TCP
+3333 and currently carries five AuxPoW children, including CLC2. Auxiliary
+entries have no separate Stratum ports. `coin-overrides.json` is tracked
+separately because it contains public coin metadata, not credentials.
 
-The Compose file publishes TCP 8875, 8876, 8885, 8886, 8890, 8891, and 5555.
-The edge firewall/router determines which of those ports are public. Bitcoin
-and IXCoin use the Bitcoin merged-mining listeners on 8885/8886; Bullion256
-uses 5555. The config also contains Terracoin listeners 8877/8878, but the
-current Compose file does not publish those ports. The UI is served by the
-separately maintained arqop/Miningcore.WebUI checkout selected by
-POOL_UI_SOURCE; the deployment's copied web/ folder is historical and is
-not used.
+Compose publishes TCP 8875, 8876, 3333, 8890, 8891, and 5555. The edge
+firewall/router determines which are public. Bullion256 uses 5555. The config
+also contains Terracoin listeners 8877/8878, but Compose does not publish
+those ports. The UI is served by the separately maintained
+`arqop/Miningcore.WebUI` checkout selected by `POOL_UI_SOURCE`; the copied
+`web/` folder is historical and is not used.
 
 ## Prepare secrets and config
 
-On Elias, copy .env.example to .env. Fill every CHANGE_ME with the existing
-daemon RPC credentials and intended pool wallet addresses. Use a separate
-random POSTGRES_PASSWORD for the database bootstrap account and
-MININGCORE_DB_PASSWORD for Miningcore's pool_runtime login. Set POOL_UI_SOURCE
-to the clean checkout of arqop/Miningcore.WebUI.
+On Elias, copy `.env.example` to `.env`. Fill every `CHANGE_ME` with the
+existing daemon RPC credentials and intended pool wallet addresses. Use a
+separate random `POSTGRES_PASSWORD` for the database bootstrap account and
+`MININGCORE_DB_PASSWORD` for MiningCore's `pool_runtime` login. Set
+`POOL_UI_SOURCE` to the clean checkout of `arqop/Miningcore.WebUI`.
 
-Do not share .env contents or commit .env or the generated
-config/config.json. Protect the file and render the full 12-pool config:
+Do not share `.env` contents or commit `.env` or the generated
+`config/config.json`. Protect the file and render the full 13-pool config:
 
     chmod 600 .env
     python3 render_config.py
@@ -41,7 +41,7 @@ config/config.json. Protect the file and render the full 12-pool config:
 The renderer reads values as data, without evaluating shell code. It refuses
 missing or placeholder values, writes the generated config as root:10001 with
 mode 0640, and never restarts the pool. Review the rendered config before
-applying it with docker compose up -d.
+applying it with `docker compose up -d`.
 
 ## First-time database initialization
 
@@ -51,7 +51,7 @@ the live pool or against an initialized database.
     docker compose up -d postgres
     docker exec -it arqop-pool-postgres-1 psql -U miningcore -d miningcore
 
-Create the runtime role in psql, using MININGCORE_DB_PASSWORD from .env:
+Create the runtime role in psql, using `MININGCORE_DB_PASSWORD` from `.env`:
 
     CREATE ROLE pool_runtime LOGIN PASSWORD 'PASTE_MININGCORE_DB_PASSWORD_HERE';
     ALTER DATABASE miningcore OWNER TO pool_runtime;
@@ -85,18 +85,18 @@ From this directory, after reviewing the rendered config:
 
 PostgreSQL uses an internal Docker network. Daemon RPC ports and PostgreSQL
 port 5432 are not published. The UI container is reachable through the
-arqop-pool-web alias at http://10.240.44.3:1880; admin and metrics routes are
-denied by nginx. Direct Stratum reachability depends on host and edge firewall
-rules as well as the published ports above.
+`arqop-pool-web` alias at http://10.240.44.3:1880; admin and metrics routes
+are denied by nginx. Direct Stratum reachability depends on host and edge
+firewall rules as well as the published ports above.
 
 ## Persistence and backup
 
-PostgreSQL data and Miningcore recovery/log state use named Docker volumes.
+PostgreSQL data and MiningCore recovery/log state use named Docker volumes.
 Back up the database and each wallet independently. A database dump can be
 written to a protected location:
 
     umask 077
     docker compose exec -T postgres pg_dump -U miningcore miningcore > miningcore.sql
 
-docker compose down keeps the volumes. Do not use docker compose down -v unless
-you intend to delete pool accounting and recovery state.
+`docker compose down` keeps the volumes. Do not use `docker compose down -v`
+unless you intend to delete pool accounting and recovery state.

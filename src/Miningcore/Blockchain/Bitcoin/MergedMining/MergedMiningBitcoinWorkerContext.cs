@@ -6,4 +6,5 @@ public class MergedMiningBitcoinWorkerContext : BitcoinWorkerContext
     public string SecondaryAuxiliaryMiner { get; set; }
     public string TertiaryAuxiliaryMiner { get; set; }
     public string QuaternaryAuxiliaryMiner { get; set; }
+    public string QuinaryAuxiliaryMiner { get; set; }
 }
