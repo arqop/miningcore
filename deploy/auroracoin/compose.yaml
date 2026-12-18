@@ -20,7 +20,7 @@ services:
       - pool
 
   miningcore:
-    image: ghcr.io/arqop/miningcore:main
+    image: ghcr.io/arqop/miningcore:clc2-quinary-b599369319402516ab27dc07b77aa84d7dfc87d9
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -29,16 +29,18 @@ services:
     volumes:
       - ./config/config.json:/etc/miningcore/config.json:ro
       - ./coin-overrides.json:/etc/miningcore/coin-overrides.json:ro
+      - ./cert-output:/etc/miningcore/certs:ro
       - miningcore-data:/var/lib/miningcore
     ports:
       - "8875:8875/tcp"
       - "8876:8876/tcp"
-      - "8885:8885/tcp"
-      - "8886:8886/tcp"
+      - "3333:3333/tcp"
       - "8890:8890/tcp"
       - "8891:8891/tcp"
       - "5555:5555/tcp"
     networks:
+      stratum:
+        ipv4_address: 10.240.60.2
       pool: {}
       auroracoin-rpc: {}
       terracoin-rpc: {}
@@ -46,10 +48,18 @@ services:
       ixcoin-rpc: {}
       unobtanium-rpc: {}
       namecoin-rpc: {}
+      clc2-rpc: {}
       zetacoin-rpc: {}
       joulecoin-rpc: {}
       bullion256-rpc:
         ipv4_address: 10.240.14.4
+
+  cert-sync:
+    build: /mnt/disk6/arqop/miningcore-cert-sync
+    restart: unless-stopped
+    volumes:
+      - /mnt/user/appdata/NginxProxyManager/letsencrypt:/source:ro
+      - ./cert-output:/output:rw
 
   web:
     image: nginx:1.29-alpine
@@ -69,6 +79,9 @@ services:
           - arqop-pool-web
 
 networks:
+  stratum:
+    external: true
+    name: arqop-pool-stratum
   pool:
     internal: true
   auroracoin-rpc:
@@ -92,6 +105,9 @@ networks:
   namecoin-rpc:
     external: true
     name: arqop-stack_namecoin_rpc_backend
+  clc2-rpc:
+    external: true
+    name: arqop-stack_coiledcoin2_rpc_backend
   joulecoin-rpc:
     external: true
     name: arqop-stack_joulecoin_rpc_backend
@@ -110,3 +126,4 @@ volumes:
   miningcore-data:
     external: true
     name: auroracoin_miningcore-data
+
