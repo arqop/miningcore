@@ -67,7 +67,7 @@ For a new database only, apply the wallet payout control migration in the same
 psql session without copying SQL files into a container:
 
     {
-      printf '%s\\n' "SELECT set_config('miningcore.wallet_control_app_role', :'app_role', false);"
+      printf '%s\n' "SELECT set_config('miningcore.wallet_control_app_role', :'app_role', false);"
       cat ../../src/Miningcore/Persistence/Postgres/Scripts/add_wallet_payout_control.sql
     } | docker exec -i arqop-pool-postgres-1 psql -X -U miningcore -d miningcore \
           -v app_role=pool_runtime -v ON_ERROR_STOP=1
