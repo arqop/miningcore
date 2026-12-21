@@ -206,8 +206,9 @@
           "varDiff": {
             "minDiff": 1e-06,
             "targetTime": 15,
-            "retargetTime": 90,
-            "variancePercent": 30
+            "retargetTime": 180,
+            "variancePercent": 40,
+            "maxDelta": 300
           },
           "tls": true,
           "tlsAuto": true,
