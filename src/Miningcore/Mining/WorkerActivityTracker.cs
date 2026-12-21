@@ -25,7 +25,7 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker
     private readonly byte[] secret = RandomNumberGenerator.GetBytes(32);
     private readonly ClusterConfig config;
 
-    public WorkerActivityTracker(ClusterConfig config) => this.config = config;
+    public WorkerActivityTracker(ClusterConfig config = null) => this.config = config ?? new ClusterConfig();
 
     public void Update(string poolId, string connectionId, int port, WorkerContextBase context)
     {

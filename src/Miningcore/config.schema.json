@@ -1164,16 +1164,26 @@
             "null"
           ]
         },
+        "maxDeltaPercent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "maxDiff": {
           "type": [
             "number",
             "null"
           ]
         },
-        "maxDeltaPercent": { "type": ["number", "null"] },
-        "retargetFraction": { "type": ["number", "null"] },
         "minDiff": {
           "type": "number"
+        },
+        "retargetFraction": {
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "retargetTime": {
           "type": "number"
@@ -1233,6 +1243,10 @@
     },
     "memory": {
       "$ref": "#/definitions/ClusterMemoryConfig"
+    },
+    "minerActivityCacheDurationSeconds": {
+      "type": "integer",
+      "default": 1800
     },
     "nicehash": {
       "$ref": "#/definitions/NicehashClusterConfig"
