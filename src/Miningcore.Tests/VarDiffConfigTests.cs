@@ -29,6 +29,21 @@ public class VarDiffConfigTests
     }
 
     [Theory]
+    [InlineData(0.01, true, 0d, true)]
+    [InlineData(1d, true, 100d, true)]
+    [InlineData(0d, false, -0.1d, false)]
+    [InlineData(1.01, false, 100.1, false)]
+    [InlineData(double.NaN, false, double.NaN, false)]
+    public void EndpointValidatesFractionAndRelativeGuard(double? fraction, bool fractionValid, double? guard,
+        bool guardValid)
+    {
+        var options = new VarDiffConfig { MinDiff = 1, TargetTime = 10, RetargetTime = 30,
+            VariancePercent = 30, RetargetFraction = fraction, MaxDeltaPercent = guard };
+        var result = new PoolEndpointValidator().Validate(new PoolEndpoint { Difficulty = 1, VarDiff = options });
+        Assert.Equal(fractionValid && guardValid, result.IsValid);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(1d)]
     [InlineData(double.MaxValue)]

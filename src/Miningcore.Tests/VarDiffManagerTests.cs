@@ -158,6 +158,41 @@ public class VarDiffManagerTests
     }
 
     [Theory]
+    [InlineData(5, false)]
+    [InlineData(20, false)]
+    [InlineData(5, true)]
+    [InlineData(20, true)]
+    public void FractionalRetarget_AppliesAQuarterOfTheLogProportionalCorrection(double interval, bool idle)
+    {
+        var (context, options, clock, time) = Fixture(idleBurst: idle);
+        options.RetargetFraction = 0.25;
+        context.VarDiff.TimeBuffer = null;
+        context.VarDiff.LastShareTimestamp = time.GetTimestamp() - (long) (interval * TimeSpan.TicksPerSecond);
+        var expected = 10 * Math.Pow(10 / interval, 0.25);
+        var result = idle ? VarDiffManager.IdleUpdate(context, options, clock) :
+            VarDiffManager.Update(context, options, clock);
+        Assert.NotNull(result);
+        Assert.Equal(expected, result.Value, 12);
+    }
+
+    [Theory]
+    [InlineData(5, 11, false)]
+    [InlineData(20, 9, false)]
+    [InlineData(5, 11, true)]
+    [InlineData(20, 9, true)]
+    public void FractionalRetarget_RespectsRelativePerStepGuard(double interval, double expected, bool idle)
+    {
+        var (context, options, clock, time) = Fixture(idleBurst: idle);
+        options.RetargetFraction = 0.25;
+        options.MaxDeltaPercent = 10;
+        context.VarDiff.TimeBuffer = null;
+        context.VarDiff.LastShareTimestamp = time.GetTimestamp() - (long) (interval * TimeSpan.TicksPerSecond);
+        var result = idle ? VarDiffManager.IdleUpdate(context, options, clock) :
+            VarDiffManager.Update(context, options, clock);
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
     [InlineData(5, null, 20)]
     [InlineData(20, null, 5)]
     [InlineData(5, 2d, 12)]

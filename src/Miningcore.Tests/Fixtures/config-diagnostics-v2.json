@@ -148,6 +148,8 @@
             "tlsPfxPassword": null,
             "varDiff": {
               "maxDelta": null,
+              "maxDeltaPercent": null,
+              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 512.0,
               "retargetTime": 90.0,
@@ -167,6 +169,8 @@
             "tlsPfxPassword": null,
             "varDiff": {
               "maxDelta": null,
+              "maxDeltaPercent": null,
+              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 32768.0,
               "retargetTime": 90.0,
@@ -300,6 +304,8 @@
             "tlsPfxPassword": null,
             "varDiff": {
               "maxDelta": null,
+              "maxDeltaPercent": null,
+              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 4096.0,
               "retargetTime": 90.0,
@@ -319,6 +325,8 @@
             "tlsPfxPassword": null,
             "varDiff": {
               "maxDelta": null,
+              "maxDeltaPercent": null,
+              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 524288.0,
               "retargetTime": 90.0,

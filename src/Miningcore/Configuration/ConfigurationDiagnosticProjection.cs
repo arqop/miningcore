@@ -98,6 +98,7 @@ internal static class ConfigurationDiagnosticProjection
                 nameof(TcpProxyProtocolConfig.Enable), nameof(TcpProxyProtocolConfig.Mandatory)),
             [typeof(VarDiffConfig)] = Fields<VarDiffConfig>(
                 nameof(VarDiffConfig.MinDiff), nameof(VarDiffConfig.MaxDiff), nameof(VarDiffConfig.MaxDelta),
+                nameof(VarDiffConfig.RetargetFraction), nameof(VarDiffConfig.MaxDeltaPercent),
                 nameof(VarDiffConfig.TargetTime), nameof(VarDiffConfig.RetargetTime), nameof(VarDiffConfig.VariancePercent)),
             [typeof(DaemonEndpointConfig)] = Fields<DaemonEndpointConfig>(
                 nameof(DaemonEndpointConfig.Port), nameof(DaemonEndpointConfig.Ssl), nameof(DaemonEndpointConfig.Http2)),

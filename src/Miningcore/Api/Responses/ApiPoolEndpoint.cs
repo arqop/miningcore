@@ -5,6 +5,8 @@ public class ApiVarDiffConfig
     public double MinDiff { get; set; }
     public double? MaxDiff { get; set; }
     public double? MaxDelta { get; set; }
+    public double? RetargetFraction { get; set; }
+    public double? MaxDeltaPercent { get; set; }
     public double TargetTime { get; set; }
     public double RetargetTime { get; set; }
     public double VariancePercent { get; set; }

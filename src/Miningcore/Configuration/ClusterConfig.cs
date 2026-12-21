@@ -1219,6 +1219,8 @@ public partial class VarDiffConfig
     /// Do not alter difficulty by more than this during a single retarget in either direction
     /// </summary>
     public double? MaxDelta { get; set; }
+    public double? RetargetFraction { get; set; }
+    public double? MaxDeltaPercent { get; set; }
 
     /// <summary>
     /// Try to get 1 share per this many seconds

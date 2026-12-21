@@ -176,6 +176,14 @@ public class VarDiffConfigValidator : AbstractValidator<VarDiffConfig>
         RuleFor(j => j.MaxDelta)
             .Must(x => !x.HasValue || double.IsFinite(x.Value) && x.Value >= 0)
             .WithMessage("VarDiff: maxDelta must be finite and nonnegative when specified");
+
+        RuleFor(j => j.RetargetFraction)
+            .Must(x => !x.HasValue || double.IsFinite(x.Value) && x.Value > 0 && x.Value <= 1)
+            .WithMessage("VarDiff: retargetFraction must be finite and in (0, 1]");
+
+        RuleFor(j => j.MaxDeltaPercent)
+            .Must(x => !x.HasValue || double.IsFinite(x.Value) && x.Value >= 0 && x.Value <= 100)
+            .WithMessage("VarDiff: maxDeltaPercent must be finite and between 0 and 100");
     }
 }
 

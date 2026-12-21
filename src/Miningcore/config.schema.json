@@ -1170,6 +1170,8 @@
             "null"
           ]
         },
+        "maxDeltaPercent": { "type": ["number", "null"] },
+        "retargetFraction": { "type": ["number", "null"] },
         "minDiff": {
           "type": "number"
         },

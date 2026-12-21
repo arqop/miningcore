@@ -70,7 +70,7 @@ public static class VarDiffManager
                     return null;
 
                 // Possible New Diff
-                if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, out var newDiff) &&
+                if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, options.RetargetFraction, out var newDiff) &&
                    TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock, context.RequiresIntegerDifficulty))
                     return newDiff;
             }
@@ -138,7 +138,7 @@ public static class VarDiffManager
             var avg = timeTotal / sampleCount;
 
             // Possible New Diff
-            if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, out var newDiff) &&
+            if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, options.RetargetFraction, out var newDiff) &&
                TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock, context.RequiresIntegerDifficulty))
             {
                 // A no-op sweep is not a share. Preserve the next real share's
@@ -175,7 +175,7 @@ public static class VarDiffManager
     }
 
     private static bool TryCalculateDifficulty(double difficulty, double targetTime, double average, int sampleCount,
-        double maximum, out double result)
+        double maximum, double? retargetFraction, out double result)
     {
         result = 0;
         if(!double.IsFinite(difficulty) || difficulty <= 0 ||
@@ -216,6 +216,8 @@ public static class VarDiffManager
                 Math.ScaleB(average, -a), d + t - a);
         }
         result = Math.Min(candidate, maximum);
+        if(retargetFraction is double fraction && fraction < 1)
+            result = Math.Exp(Math.Log(difficulty) + fraction * (Math.Log(result) - Math.Log(difficulty)));
         return double.IsFinite(result);
     }
 
@@ -239,6 +241,12 @@ public static class VarDiffManager
                 lower = Math.Max(lower, oldDiff - options.MaxDelta.Value);
                 upper = Math.Min(upper, oldDiff + options.MaxDelta.Value);
             }
+            if(options.MaxDeltaPercent is > 0)
+            {
+                var delta = oldDiff * (options.MaxDeltaPercent.Value / 100);
+                lower = Math.Max(lower, oldDiff - delta);
+                upper = Math.Min(upper, oldDiff + delta);
+            }
             lower = Math.Ceiling(lower);
             upper = Math.Floor(upper);
             if(!double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper)
@@ -260,6 +268,11 @@ public static class VarDiffManager
                     else if(newDiff < oldDiff)
                         newDiff = oldDiff - options.MaxDelta.Value;
                 }
+            }
+            if(options.MaxDeltaPercent is > 0)
+            {
+                var delta = oldDiff * (options.MaxDeltaPercent.Value / 100);
+                newDiff = Math.Clamp(newDiff, Math.Max(0, oldDiff - delta), Math.Min(maxDiff, oldDiff + delta));
             }
             if(newDiff < minDiff)
                 newDiff = minDiff;
