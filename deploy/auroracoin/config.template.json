@@ -191,6 +191,7 @@
       "jobRebroadcastTimeout": 10,
       "clientConnectionTimeout": 600,
       "vardiffIdleSweepInterval": 30,
+      "maxActiveJobs": 12,
       "banning": {
         "enabled": true,
         "time": 600,
