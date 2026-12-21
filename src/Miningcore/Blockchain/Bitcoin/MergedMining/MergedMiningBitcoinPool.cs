@@ -129,17 +129,14 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
             : MergedMiningPasswordParser.GetValue(password,
                 mergedMiningConfig.QuaternaryAddressParameter);
 
-        if(string.IsNullOrWhiteSpace(auxiliaryAddress))
-        {
-            if(mergedMiningConfig.RequireAuxAddress)
-            {
-                PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
-                return false;
-            }
+        auxiliaryAddress = ResolveAuxiliaryAddress(auxiliaryAddress,
+            auxiliaryPoolConfig, mergedMiningConfig.AddressParameter);
 
-            // Treat an omitted child address as an opt-out: keep mining the child, but
-            // attribute its rewards to the pool wallet.
-            auxiliaryAddress = auxiliaryPoolConfig.Address;
+        if(string.IsNullOrWhiteSpace(auxiliaryAddress) &&
+           mergedMiningConfig.RequireAuxAddress)
+        {
+            PublishAttributionRejection(MergedMiningAttributionRejection.Missing);
+            return false;
         }
 
         if(!string.IsNullOrWhiteSpace(auxiliaryAddress))
@@ -167,8 +164,8 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
         mergedContext.AuxiliaryMiner = auxiliaryAddress;
         if(secondaryAuxiliaryPoolConfig != null)
         {
-            if(string.IsNullOrWhiteSpace(secondaryAuxiliaryAddress))
-                secondaryAuxiliaryAddress = secondaryAuxiliaryPoolConfig.Address;
+            secondaryAuxiliaryAddress = ResolveAuxiliaryAddress(secondaryAuxiliaryAddress, secondaryAuxiliaryPoolConfig,
+                mergedMiningConfig.SecondaryAddressParameter);
 
             var secondaryValidation = await mergedManager.ValidateSecondaryAuxiliaryAddressAsync(
                 secondaryAuxiliaryAddress, ct);
@@ -190,8 +187,8 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
         }
         if(tertiaryAuxiliaryPoolConfig != null)
         {
-            if(string.IsNullOrWhiteSpace(tertiaryAuxiliaryAddress))
-                tertiaryAuxiliaryAddress = tertiaryAuxiliaryPoolConfig.Address;
+            tertiaryAuxiliaryAddress = ResolveAuxiliaryAddress(tertiaryAuxiliaryAddress, tertiaryAuxiliaryPoolConfig,
+                mergedMiningConfig.TertiaryAddressParameter);
             var tertiaryValidation = await mergedManager.ValidateTertiaryAuxiliaryAddressAsync(
                 tertiaryAuxiliaryAddress, ct);
             if(tertiaryValidation == AuxiliaryAddressValidation.Invalid)
@@ -211,8 +208,8 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
         }
         if(quaternaryAuxiliaryPoolConfig != null)
         {
-            if(string.IsNullOrWhiteSpace(quaternaryAuxiliaryAddress))
-                quaternaryAuxiliaryAddress = quaternaryAuxiliaryPoolConfig.Address;
+            quaternaryAuxiliaryAddress = ResolveAuxiliaryAddress(quaternaryAuxiliaryAddress, quaternaryAuxiliaryPoolConfig,
+                mergedMiningConfig.QuaternaryAddressParameter);
             var validation = await mergedManager.ValidateQuaternaryAuxiliaryAddressAsync(quaternaryAuxiliaryAddress, ct);
             if(validation == AuxiliaryAddressValidation.Invalid)
             {
@@ -229,8 +226,8 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
 
         if(quinaryAuxiliaryPoolConfig != null)
         {
-            if(string.IsNullOrWhiteSpace(quinaryAuxiliaryAddress))
-                quinaryAuxiliaryAddress = quinaryAuxiliaryPoolConfig.Address;
+            quinaryAuxiliaryAddress = ResolveAuxiliaryAddress(quinaryAuxiliaryAddress, quinaryAuxiliaryPoolConfig,
+                mergedMiningConfig.QuinaryAddressParameter);
             var validation = await mergedManager.ValidateQuinaryAuxiliaryAddressAsync(quinaryAuxiliaryAddress, ct);
             if(validation == AuxiliaryAddressValidation.Invalid)
             {
@@ -250,6 +247,17 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
                 directDestination, ct);
 
         return true;
+    }
+
+    private string ResolveAuxiliaryAddress(string suppliedAddress,
+        PoolConfig auxiliaryPool, string addressParameter)
+    {
+        if(!string.IsNullOrWhiteSpace(suppliedAddress))
+            return suppliedAddress;
+
+        logger.Info(() =>
+            $"[{poolConfig.Id}] No {addressParameter} payout address supplied; using configured pool address for {auxiliaryPool.Id}");
+        return auxiliaryPool?.Address;
     }
 
     private void PublishAttributionRejection(

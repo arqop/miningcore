@@ -467,6 +467,7 @@ public class BitcoinPool : PoolBase
         catch(StratumException ex) when(context.AcceptedProofSequence == acceptedProofSequence)
         {
             PublishTelemetry(TelemetryCategory.Share, clock.Now - tsRequest.Timestamp.UtcDateTime, false);
+            logger.Info(() => $"[{connection.ConnectionId}] Share rejected: miner={context.Miner ?? "-"} worker={context.Worker ?? "-"} assignedDiff={context.Difficulty:G} code={ex.Code}");
             RpcConsumerDiagnostics.Write(logger, NLog.LogLevel.Info, "BitcoinPool.OnSubmitAsync", failure: ex, connectionId: connection.ConnectionId);
 
             // Duplicate submits are rejected and never credited, but they are often
@@ -530,7 +531,7 @@ public class BitcoinPool : PoolBase
                 GuardPublicationCleanup(connection, () =>
                     PublishTelemetry(TelemetryCategory.Share, clock.Now - tsRequest.Timestamp.UtcDateTime, true));
                 GuardPublicationCleanup(connection, () =>
-                    logger.Info(() => $"[{connection.ConnectionId}] Share accepted: D={Math.Round(share.Difficulty * coin.ShareMultiplier, 3)}"));
+                    logger.Info(() => $"[{connection.ConnectionId}] Share accepted: miner={share.Miner ?? "-"} worker={share.Worker ?? "-"} assignedDiff={context.Difficulty:G} shareDiff={Math.Round(share.Difficulty * coin.ShareMultiplier, 3):G}"));
             });
 
         // Work publication after acceptance is not proof validation. Its failure
@@ -613,7 +614,7 @@ public class BitcoinPool : PoolBase
             await NotifyAssignedDifficultyAsync(connection);
             await PublishReplacementAssignmentAsync(connection);
 
-            logger.Info(() => $"[{connection.ConnectionId}] Difficulty set to {requestedDiff} as requested by miner");
+            logger.Info(() => $"[{connection.ConnectionId}] Difficulty request applied: miner={context.Miner ?? "-"} worker={context.Worker ?? "-"} requestedDiff={requestedDiff:G} assignedDiff={context.Difficulty:G}");
         }
     }
 
@@ -1457,6 +1458,9 @@ public class BitcoinPool : PoolBase
 
         if(connection.Context.ApplyPendingDifficulty())
         {
+            var context = connection.ContextAs<BitcoinWorkerContext>();
+            logger.Info(() => $"[{connection.ConnectionId}] VarDiff assignment: miner={context.Miner ?? "-"} worker={context.Worker ?? "-"} assignedDiff={context.Difficulty:G}");
+
             try
             {
                 // A difficulty change preserves work from the current block.
