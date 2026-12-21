@@ -71,6 +71,7 @@ public abstract class PoolBase : StratumServer,
     protected readonly NicehashService nicehashService;
     protected readonly CompositeDisposable disposables = new();
     protected BlockchainStats blockchainStats;
+    public IWorkerActivityTracker WorkerActivityTracker { get; set; }
     protected static readonly TimeSpan maxShareAge = TimeSpan.FromSeconds(6);
     protected static readonly TimeSpan loginFailureBanTimeout = TimeSpan.FromSeconds(10);
     protected static readonly Regex regexStaticDiff = new(@";?d=(\d*(\.\d+)?)", RegexOptions.Compiled);
@@ -116,6 +117,29 @@ public abstract class PoolBase : StratumServer,
 
         context.Init(poolEndpoint.Difficulty, varDiff, clock, VarDiffTimeProvider, poolEndpoint.DifficultyGraceSeconds);
         connection.SetContext(context);
+        context.SnapshotChanged = () =>
+        {
+            if(context.IsAuthorized && context.WorkerIdentityInitialized && !context.ReconnectDifficultyRestoreAttempted)
+            {
+                context.ReconnectDifficultyRestoreAttempted = true;
+                try
+                {
+                    if(WorkerActivityTracker?.TryGetReconnectDifficulty(poolConfig.Id, context.Miner, context.Worker, out var cachedDifficulty) == true &&
+                        cachedDifficulty >= context.MinimumVarDiffDifficulty && cachedDifficulty <= MaximumVarDiff)
+                    {
+                        context.SetDifficulty(cachedDifficulty);
+                        logger.Info(() => $"[{connection.ConnectionId}] Restored cached reconnect difficulty {cachedDifficulty:G} for the authorized worker");
+                    }
+                }
+                catch(ArgumentOutOfRangeException)
+                {
+                    // Pool or coin limits may have changed since the cached assignment.
+                }
+            }
+            WorkerActivityTracker?.Update(poolConfig.Id, connection.ConnectionId, ipEndPoint.Port, context);
+        };
+        connection.Terminated.Subscribe(_ => WorkerActivityTracker?.Disconnect(connection.ConnectionId));
+        context.SnapshotChanged();
         if(UsesCandidateDifficultyPolicy)
         {
             context.BeforeApplyPendingDifficulty = () => EnforceCandidateDifficultyCeiling(connection);

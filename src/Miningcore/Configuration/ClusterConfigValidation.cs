@@ -383,6 +383,10 @@ public class ClusterConfigValidator : AbstractValidator<ClusterConfig>
             ? Array.Empty<ListenerAddressUtils.IPv4InterfaceSubnet>()
             : ListenerAddressUtils.CaptureActiveIPv4Subnets();
 
+        RuleFor(j => j.MinerActivityCacheDurationSeconds)
+            .InclusiveBetween(0, 604800)
+            .WithMessage("Cluster minerActivityCacheDurationSeconds must be between 0 and 604800");
+
         RuleFor(j => j.Logging)
             .SetValidator(new ClusterLoggingConfigValidator())
             .When(j => j.Logging != null);

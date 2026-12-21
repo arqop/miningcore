@@ -8,6 +8,9 @@
   // Friendly name included in logs, metrics, notifications and relayed shares.
   "clusterName": "miningcore-local",
 
+  // Retain disconnected miner sessions for reconnect diagnostics; 0 disables retention.
+  "minerActivityCacheDurationSeconds": 1800,
+
   // Optional numeric identity for this Miningcore process in a multi-node cluster.
   // Give each node a different value; omit it for a simple single-node deployment.
   "instanceId": 1,

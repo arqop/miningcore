@@ -79,6 +79,10 @@ public class AutofacModule : Module
             .AsImplementedInterfaces()
             .SingleInstance();
 
+        builder.RegisterType<WorkerActivityTracker>()
+            .As<IWorkerActivityTracker>()
+            .SingleInstance();
+
         builder.RegisterType<ActiveBlockGracePeriodTracker>()
             .AsImplementedInterfaces()
             .SingleInstance();
@@ -98,7 +102,8 @@ public class AutofacModule : Module
                     i.IsAssignableFrom(typeof(IPayoutHandler)) ||
                     i.IsAssignableFrom(typeof(IPayoutScheme))))
             .WithMetadataFrom<CoinFamilyAttribute>()
-            .AsImplementedInterfaces();
+            .AsImplementedInterfaces()
+            .PropertiesAutowired();
 
         builder.RegisterAssemblyTypes(ThisAssembly)
             .Where(t => t.GetCustomAttributes<IdentifierAttribute>().Any() &&

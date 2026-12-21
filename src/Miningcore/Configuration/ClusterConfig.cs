@@ -1626,6 +1626,10 @@ public partial class ClusterConfig
     public NicehashClusterConfig Nicehash { get; set; }
     public ClusterMemoryConfig Memory { get; set; }
 
+    /// <summary>How long disconnected miner sessions remain available for reconnect diagnostics.</summary>
+    [DefaultValue(1800)]
+    public int MinerActivityCacheDurationSeconds { get; set; } = 1800;
+
     /// <summary>
     /// If this is enabled, shares are not written to the database
     /// but published on the specified ZeroMQ Url and using the

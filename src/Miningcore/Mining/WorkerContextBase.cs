@@ -59,8 +59,13 @@ public class WorkerContextBase
         }
     }
     public DateTime Created { get; set; }
-    public DateTime LastActivity { get; set; }
-    public bool IsAuthorized { get; set; }
+    internal Action SnapshotChanged { get; set; }
+    internal bool WorkerIdentityInitialized { get; private set; }
+    internal bool ReconnectDifficultyRestoreAttempted { get; set; }
+    private DateTime lastActivity;
+    private bool isAuthorized;
+    public DateTime LastActivity { get => lastActivity; set { lastActivity = value; SnapshotChanged?.Invoke(); } }
+    public bool IsAuthorized { get => isAuthorized; set { isAuthorized = value; SnapshotChanged?.Invoke(); } }
     public bool IsSubscribed { get; set; }
 
     /// <summary>
@@ -87,12 +92,14 @@ public class WorkerContextBase
     /// <summary>
     /// Usually a wallet address
     /// </summary>
-    public virtual string Miner { get; set; }
+    private string miner;
+    public virtual string Miner { get => miner; set { miner = value; SnapshotChanged?.Invoke(); } }
 
     /// <summary>
     /// Arbitrary worker identififer for miners using multiple rigs
     /// </summary>
-    public virtual string Worker { get; set; }
+    private string worker;
+    public virtual string Worker { get => worker; set { worker = value; WorkerIdentityInitialized = true; SnapshotChanged?.Invoke(); } }
 
     /// <summary>
     /// UserAgent reported by Stratum
@@ -105,6 +112,7 @@ public class WorkerContextBase
             userAgent = value;
 
             IsNicehash = userAgent?.Contains(NicehashConstants.NicehashUA, StringComparison.OrdinalIgnoreCase) == true;
+            SnapshotChanged?.Invoke();
         }
     }
 
@@ -131,6 +139,8 @@ public class WorkerContextBase
         ExplicitDifficultyFloor = null;
         PendingDifficultyOrigin = DifficultyOrigin.Automatic;
         LastActivity = clock.Now;
+        WorkerIdentityInitialized = false;
+        ReconnectDifficultyRestoreAttempted = false;
         Created = clock.Now;
         Stats = new ShareStats();
 
@@ -198,6 +208,7 @@ public class WorkerContextBase
             previousDifficulty = Difficulty;
             this.difficulty = difficulty;
         }
+        SnapshotChanged?.Invoke();
     }
 
     // Call under the worker assignment gate, before registry insertion/publication.

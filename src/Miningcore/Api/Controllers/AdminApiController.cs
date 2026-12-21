@@ -34,6 +34,15 @@ public class AdminApiController : ApiControllerBase
 
     private readonly Responses.AdminGcStats gcStats;
 
+    public IWorkerActivityTracker WorkerActivityTracker { get; set; }
+
+    [HttpGet("pools/{poolId}/miner-activity")]
+    public ActionResult<IReadOnlyList<WorkerActivitySnapshot>> GetMinerActivity(string poolId)
+    {
+        if(FindPoolIncludingDisabled(poolId) == null) throw new ApiException($"Unknown pool {poolId}", HttpStatusCode.NotFound);
+        return Ok(WorkerActivityTracker.GetPool(poolId));
+    }
+
     private static readonly ILogger logger = LogManager.GetCurrentClassLogger();
 
     #region Actions
