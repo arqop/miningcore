@@ -50,8 +50,8 @@ public class MergedMiningConfig
     public string AddressParameter { get; set; } = "doge";
 
     /// <summary>
-    /// Require every authorised worker to provide a valid auxiliary payout address.
-    /// When disabled, missing addresses are attributed to the auxiliary pool wallet.
+    /// Require every authorised worker to have a valid auxiliary payout beneficiary.
+    /// If omitted, each enabled child uses its configured auxiliary pool wallet.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
 
