@@ -2,7 +2,6 @@ SHELL := /bin/bash
 DOTNET ?= dotnet
 IMAGE ?= arqop/miningcore:vardiff-fractional-local
 BUILDER_IMAGE ?= arqop/miningcore:vardiff-fractional-builder
-GIT_COMMON_DIR := $(shell git rev-parse --git-common-dir 2>/dev/null)
 
 .PHONY: help build test test-focused schema image
 
@@ -26,4 +25,11 @@ schema:
 	$(DOTNET) run --project src/Miningcore -- --generate-config-schema src/Miningcore/config.schema.json
 
 image:
-	docker build -t $(IMAGE) .
+	@set -euo pipefail; \
+	if [[ -n "$$(git status --porcelain)" ]]; then \
+		echo "make image requires a clean committed checkout" >&2; exit 1; \
+	fi; \
+	context_dir=$$(mktemp -d); \
+	trap 'rm -rf "$$context_dir"' EXIT; \
+	git clone --local --no-hardlinks . "$$context_dir/source"; \
+	docker build -t "$(IMAGE)" "$$context_dir/source"
