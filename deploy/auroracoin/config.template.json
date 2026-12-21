@@ -204,8 +204,8 @@
           "difficulty": 0.001,
           "varDiff": {
             "minDiff": 1e-06,
-            "targetTime": 300,
-            "retargetTime": 600,
+            "targetTime": 15,
+            "retargetTime": 90,
             "variancePercent": 30
           },
           "tls": true,
