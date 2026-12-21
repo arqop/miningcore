@@ -25,11 +25,4 @@ schema:
 	$(DOTNET) run --project src/Miningcore -- --generate-config-schema src/Miningcore/config.schema.json
 
 image:
-	@set -euo pipefail; \
-	if [[ -n "$$(git status --porcelain)" ]]; then \
-		echo "make image requires a clean committed checkout" >&2; exit 1; \
-	fi; \
-	context_dir=$$(mktemp -d); \
-	trap 'rm -rf "$$context_dir"' EXIT; \
-	git clone --local --no-hardlinks . "$$context_dir/source"; \
-	docker build -t "$(IMAGE)" "$$context_dir/source"
+	IMAGE="$(IMAGE)" bash scripts/dev/build-local-image.sh
