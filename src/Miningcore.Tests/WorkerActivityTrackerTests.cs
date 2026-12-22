@@ -79,6 +79,10 @@ public class WorkerActivityTrackerTests
                 tracker.Disconnect("old");
             }
 
+            var persistedText = File.ReadAllText(path);
+            Assert.False(persistedText.Contains("address", StringComparison.Ordinal));
+            Assert.False(persistedText.Contains("rig", StringComparison.Ordinal));
+
             using var restarted = new WorkerActivityTracker(config);
             Assert.True(restarted.TryGetReconnectDifficulty("btc", "address", "rig", out var difficulty));
             Assert.Equal(4321, difficulty);

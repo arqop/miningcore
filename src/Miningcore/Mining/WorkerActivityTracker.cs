@@ -157,19 +157,26 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker, IDisposable
                 : state.SavedAtUtc.ToUniversalTime();
             var retention = TimeSpan.FromSeconds(config.MinerActivityCacheDurationSeconds);
 
-            foreach(var snapshot in state.Sessions.Take(MaximumEntries))
+            foreach(var persisted in state.Sessions.Take(MaximumEntries))
             {
-                if(snapshot is null || string.IsNullOrWhiteSpace(snapshot.ConnectionId) ||
-                   string.IsNullOrWhiteSpace(snapshot.IdentityKey) ||
-                   !double.IsFinite(snapshot.Difficulty) || snapshot.Difficulty <= 0)
+                if(persisted is null || string.IsNullOrWhiteSpace(persisted.PoolId) ||
+                   string.IsNullOrWhiteSpace(persisted.ConnectionId) ||
+                   string.IsNullOrWhiteSpace(persisted.IdentityKey) ||
+                   !double.IsFinite(persisted.Difficulty) || persisted.Difficulty <= 0)
                     continue;
 
-                // A process restart turns sessions that were active at the last
-                // checkpoint into disconnected cache entries at that checkpoint.
-                var disconnectedAt = snapshot.DisconnectedAt ?? savedAt;
+                // The disk cache stores only the HMAC identity key. Raw miner,
+                // worker and user-agent strings are intentionally not persisted.
+                // A process restart turns active sessions into disconnected entries
+                // at the last checkpoint.
+                var disconnectedAt = persisted.DisconnectedAt ?? savedAt;
                 if(now - disconnectedAt >= retention)
                     continue;
-                sessions[snapshot.ConnectionId] = snapshot with { DisconnectedAt = disconnectedAt };
+                sessions[persisted.ConnectionId] = new WorkerActivitySnapshot(
+                    persisted.PoolId, persisted.ConnectionId, persisted.Port, persisted.IdentityKey,
+                    persisted.IdentityScope, string.Empty, string.Empty, string.Empty, persisted.Difficulty,
+                    persisted.PreviousDifficulty, persisted.LastActivity, persisted.ConnectedAt,
+                    disconnectedAt, persisted.Ambiguous);
             }
 
             logger?.LogInformation("Loaded {Count} worker activity cache entries from persistent state", sessions.Count);
@@ -216,7 +223,7 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker, IDisposable
                     Version = PersistenceVersion,
                     Secret = Convert.ToBase64String(secret),
                     SavedAtUtc = DateTime.UtcNow,
-                    Sessions = sessions.Values.ToArray()
+                    Sessions = sessions.Values.Select(ToPersistedSession).ToArray()
                 };
                 persistenceDirty = false;
             }
@@ -233,6 +240,21 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker, IDisposable
             }
         }
     }
+
+    private static PersistedSession ToPersistedSession(WorkerActivitySnapshot snapshot) => new()
+    {
+        PoolId = snapshot.PoolId,
+        ConnectionId = snapshot.ConnectionId,
+        Port = snapshot.Port,
+        IdentityKey = snapshot.IdentityKey,
+        IdentityScope = snapshot.IdentityScope,
+        Difficulty = snapshot.Difficulty,
+        PreviousDifficulty = snapshot.PreviousDifficulty,
+        LastActivity = snapshot.LastActivity,
+        ConnectedAt = snapshot.ConnectedAt,
+        DisconnectedAt = snapshot.DisconnectedAt,
+        Ambiguous = snapshot.Ambiguous
+    };
 
     private void WritePersistedState(PersistedState state)
     {
@@ -302,7 +324,7 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker, IDisposable
                     Version = PersistenceVersion,
                     Secret = Convert.ToBase64String(secret),
                     SavedAtUtc = DateTime.UtcNow,
-                    Sessions = sessions.Values.ToArray()
+                    Sessions = sessions.Values.Select(ToPersistedSession).ToArray()
                 };
                 disposed = true;
                 persistenceDirty = false;
@@ -324,6 +346,21 @@ public sealed class WorkerActivityTracker : IWorkerActivityTracker, IDisposable
         public int Version { get; set; }
         public string Secret { get; set; }
         public DateTime SavedAtUtc { get; set; }
-        public WorkerActivitySnapshot[] Sessions { get; set; } = Array.Empty<WorkerActivitySnapshot>();
+        public PersistedSession[] Sessions { get; set; } = Array.Empty<PersistedSession>();
+    }
+
+    private sealed class PersistedSession
+    {
+        public string PoolId { get; set; }
+        public string ConnectionId { get; set; }
+        public int Port { get; set; }
+        public string IdentityKey { get; set; }
+        public string IdentityScope { get; set; }
+        public double Difficulty { get; set; }
+        public double? PreviousDifficulty { get; set; }
+        public DateTime LastActivity { get; set; }
+        public DateTime ConnectedAt { get; set; }
+        public DateTime? DisconnectedAt { get; set; }
+        public bool Ambiguous { get; set; }
     }
 }
