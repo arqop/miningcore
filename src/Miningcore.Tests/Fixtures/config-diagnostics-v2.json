@@ -40,6 +40,7 @@
     },
     "memory": null,
     "minerActivityCacheDurationSeconds": 1800,
+    "minerActivityCacheFile": null,
     "nicehash": {
       "enableAutoDiff": true
     },

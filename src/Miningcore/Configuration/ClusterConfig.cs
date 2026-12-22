@@ -1630,6 +1630,9 @@ public partial class ClusterConfig
     [DefaultValue(1800)]
     public int MinerActivityCacheDurationSeconds { get; set; } = 1800;
 
+    /// <summary>Optional persistent file for reconnect difficulty and worker activity state.</summary>
+    public string MinerActivityCacheFile { get; set; }
+
     /// <summary>
     /// If this is enabled, shares are not written to the database
     /// but published on the specified ZeroMQ Url and using the

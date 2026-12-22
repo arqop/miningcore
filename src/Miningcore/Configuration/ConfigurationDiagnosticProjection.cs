@@ -118,7 +118,8 @@ internal static class ConfigurationDiagnosticProjection
         new Dictionary<Type, PropertyInfo[]>
         {
             [typeof(ClusterConfig)] = Fields<ClusterConfig>(nameof(ClusterConfig.ClusterName),
-                nameof(ClusterConfig.ShareRecoveryFile), nameof(ClusterConfig.ShareRecoveryStateDirectory)),
+                nameof(ClusterConfig.ShareRecoveryFile), nameof(ClusterConfig.ShareRecoveryStateDirectory),
+                nameof(ClusterConfig.MinerActivityCacheFile)),
             [typeof(ClusterLoggingConfig)] = Fields<ClusterLoggingConfig>(nameof(ClusterLoggingConfig.LogFile),
                 nameof(ClusterLoggingConfig.ApiLogFile), nameof(ClusterLoggingConfig.LogBaseDirectory)),
             [typeof(PostgresConfig)] = Fields<PostgresConfig>(nameof(PostgresConfig.Host), nameof(PostgresConfig.User),

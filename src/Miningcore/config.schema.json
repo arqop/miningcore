@@ -1248,6 +1248,12 @@
       "type": "integer",
       "default": 1800
     },
+    "minerActivityCacheFile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "nicehash": {
       "$ref": "#/definitions/NicehashClusterConfig"
     },

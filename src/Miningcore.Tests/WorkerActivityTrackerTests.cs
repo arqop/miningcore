@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Miningcore.Configuration;
 using Miningcore.Mining;
@@ -56,6 +57,67 @@ public class WorkerActivityTrackerTests
         Assert.True(tracker.TryGetReconnectDifficulty("btc", "address", "rig", out var difficulty));
         Assert.Equal(4321, difficulty);
         Assert.False(tracker.TryGetReconnectDifficulty("btc", "address", "other", out _));
+    }
+
+    [Fact]
+    public void PersistedReconnectDifficultySurvivesTrackerRestart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"miningcore-worker-cache-{Guid.NewGuid():N}.json");
+        var config = new ClusterConfig
+        {
+            MinerActivityCacheDurationSeconds = 1800,
+            MinerActivityCacheFile = path
+        };
+
+        try
+        {
+            using(var tracker = new WorkerActivityTracker(config))
+            {
+                var context = Context("address", "rig", "bitaxe/v1");
+                context.Difficulty = 4321;
+                tracker.Update("btc", "old", 3333, context);
+                tracker.Disconnect("old");
+            }
+
+            using var restarted = new WorkerActivityTracker(config);
+            Assert.True(restarted.TryGetReconnectDifficulty("btc", "address", "rig", out var difficulty));
+            Assert.Equal(4321, difficulty);
+        }
+        finally
+        {
+            if(File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ActiveDifficultySurvivesTrackerShutdown()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"miningcore-worker-cache-{Guid.NewGuid():N}.json");
+        var config = new ClusterConfig
+        {
+            MinerActivityCacheDurationSeconds = 1800,
+            MinerActivityCacheFile = path
+        };
+
+        try
+        {
+            using(var tracker = new WorkerActivityTracker(config))
+            {
+                var context = Context("address", "rig", "bitaxe/v1");
+                context.Difficulty = 4321;
+                tracker.Update("btc", "old", 3333, context);
+            }
+
+            using var restarted = new WorkerActivityTracker(config);
+            Assert.True(restarted.TryGetReconnectDifficulty("btc", "address", "rig", out var difficulty));
+            Assert.Equal(4321, difficulty);
+        }
+        finally
+        {
+            if(File.Exists(path))
+                File.Delete(path);
+        }
     }
 
     [Fact]
