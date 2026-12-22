@@ -9,6 +9,43 @@ namespace Miningcore.Tests.Blockchain.Bitcoin;
 
 public partial class BitcoinPublicationFailureTests
 {
+    [Fact]
+    public async Task CachedReconnectDifficultyOverridesBitcoinMinerSuggestion()
+    {
+        var (config, manager, clock, bus) = Fixture();
+        var tracker = new Miningcore.Mining.WorkerActivityTracker(new ClusterConfig
+        {
+            MinerActivityCacheDurationSeconds = 1800
+        });
+        var previous = new Miningcore.Mining.WorkerContextBase
+        {
+            IsAuthorized = true,
+            Miner = "miner",
+            Worker = "worker",
+            Difficulty = 4321
+        };
+        tracker.Update(config.Id, "previous", 3333, previous);
+        tracker.Disconnect("previous");
+
+        await using var wire = new BitcoinBlake2bWireSession(container, clock, config, manager, bus,
+            canonical: true, difficulty: 1000, workerActivityTracker: tracker);
+        await wire.SendRequestAsync("mining.subscribe", "cache-test");
+        Assert.NotNull((await wire.ReadAsync())["result"]);
+        Assert.Equal("mining.set_difficulty", (await wire.ReadAsync())["method"].Value<string>());
+        Assert.Equal("mining.notify", (await wire.ReadAsync())["method"].Value<string>());
+
+        await wire.SendRequestAsync("mining.authorize", "miner.worker", "");
+        Assert.True((await wire.ReadAsync())["result"].Value<bool>());
+        Assert.Equal(4321, wire.Connection.Context.Difficulty);
+        await wire.SendRequestAsync("mining.suggest_difficulty", 2500);
+        Assert.True((await wire.ReadAsync())["result"].Value<bool>());
+
+        var set = await wire.ReadAsync();
+        Assert.Equal("mining.set_difficulty", set["method"].Value<string>());
+        Assert.Equal(4321, set["params"][0].Value<double>());
+        Assert.Equal("mining.notify", (await wire.ReadAsync())["method"].Value<string>());
+        Assert.Equal(4321, wire.Connection.Context.Difficulty);
+    }
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

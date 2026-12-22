@@ -39,6 +39,7 @@
       "perPoolLogFile": false
     },
     "memory": null,
+    "minerActivityCacheDurationSeconds": 1800,
     "nicehash": {
       "enableAutoDiff": true
     },
@@ -149,9 +150,9 @@
             "varDiff": {
               "maxDelta": null,
               "maxDeltaPercent": null,
-              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 512.0,
+              "retargetFraction": null,
               "retargetTime": 90.0,
               "targetTime": 15.0,
               "variancePercent": 30.0
@@ -170,9 +171,9 @@
             "varDiff": {
               "maxDelta": null,
               "maxDeltaPercent": null,
-              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 32768.0,
+              "retargetFraction": null,
               "retargetTime": 90.0,
               "targetTime": 15.0,
               "variancePercent": 30.0
@@ -305,9 +306,9 @@
             "varDiff": {
               "maxDelta": null,
               "maxDeltaPercent": null,
-              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 4096.0,
+              "retargetFraction": null,
               "retargetTime": 90.0,
               "targetTime": 15.0,
               "variancePercent": 30.0
@@ -326,9 +327,9 @@
             "varDiff": {
               "maxDelta": null,
               "maxDeltaPercent": null,
-              "retargetFraction": null,
               "maxDiff": null,
               "minDiff": 524288.0,
+              "retargetFraction": null,
               "retargetTime": 90.0,
               "targetTime": 15.0,
               "variancePercent": 30.0

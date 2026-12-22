@@ -58,6 +58,25 @@ public class WorkerActivityTrackerTests
         Assert.False(tracker.TryGetReconnectDifficulty("btc", "address", "other", out _));
     }
 
+    [Fact]
+    public void CachedReconnectDifficultyOverridesTheMinerStartupSuggestion()
+    {
+        var context = new WorkerContextBase { Difficulty = 2500, CachedReconnectDifficulty = 4321 };
+
+        Assert.True(context.ApplyCachedReconnectDifficulty(out var effectiveDifficulty));
+        Assert.Equal(4321, effectiveDifficulty);
+        Assert.Equal(4321, context.Difficulty);
+    }
+
+    [Fact]
+    public void MissingCachedReconnectDifficultyLeavesTheMinerSeedAvailable()
+    {
+        var context = new WorkerContextBase { Difficulty = 2500 };
+
+        Assert.False(context.ApplyCachedReconnectDifficulty(out _));
+        Assert.Equal(2500, context.Difficulty);
+    }
+
     private static WorkerContextBase Context(string miner, string worker, string userAgent) => new()
     {
         IsAuthorized = true,

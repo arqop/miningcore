@@ -27,7 +27,8 @@ internal static class ConfigurationDiagnosticProjection
         new Dictionary<Type, PropertyInfo[]>
         {
             [typeof(ClusterConfig)] = Fields<ClusterConfig>(
-                nameof(ClusterConfig.InstanceId), nameof(ClusterConfig.Logging),
+                nameof(ClusterConfig.InstanceId), nameof(ClusterConfig.MinerActivityCacheDurationSeconds),
+                nameof(ClusterConfig.Logging),
                 nameof(ClusterConfig.Banning), nameof(ClusterConfig.Persistence),
                 nameof(ClusterConfig.PaymentProcessing), nameof(ClusterConfig.Notifications),
                 nameof(ClusterConfig.Api), nameof(ClusterConfig.Statistics),

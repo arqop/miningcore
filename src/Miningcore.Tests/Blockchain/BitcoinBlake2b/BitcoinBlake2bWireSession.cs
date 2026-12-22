@@ -125,7 +125,8 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
         PoolConfig config, BitcoinJobManager manager, IMessageBus bus,
         BitcoinBlake2bWireSession sharedPool = null, TimeProvider budgetTimeProvider = null, bool canonical = false,
         double difficulty = 1e-9, bool merged = false, VarDiffConfig varDiff = null,
-        TimeProvider varDiffTimeProvider = null, ClusterConfig cluster = null)
+        TimeProvider varDiffTimeProvider = null, ClusterConfig cluster = null,
+        IWorkerActivityTracker workerActivityTracker = null)
     {
         var streams = container.Resolve<RecyclableMemoryStreamManager>();
         scope = ((ILifetimeScope) container).BeginLifetimeScope(builder =>
@@ -150,6 +151,8 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
             }
             pool.SetManager(manager);
         }
+        if(workerActivityTracker != null && pool is PoolBase poolBase)
+            poolBase.WorkerActivityTracker = workerActivityTracker;
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var endpoint = new StratumEndpoint((IPEndPoint) listener.LocalEndpoint,

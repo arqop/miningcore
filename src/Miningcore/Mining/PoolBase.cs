@@ -119,14 +119,21 @@ public abstract class PoolBase : StratumServer,
         connection.SetContext(context);
         context.SnapshotChanged = () =>
         {
-            if(context.IsAuthorized && context.WorkerIdentityInitialized && !context.ReconnectDifficultyRestoreAttempted)
+            if(context.IsAuthorized && !string.IsNullOrWhiteSpace(context.Miner) &&
+                !string.IsNullOrWhiteSpace(context.Worker) && !context.ReconnectDifficultyRestoreAttempted)
             {
                 context.ReconnectDifficultyRestoreAttempted = true;
                 try
                 {
-                    if(WorkerActivityTracker?.TryGetReconnectDifficulty(poolConfig.Id, context.Miner, context.Worker, out var cachedDifficulty) == true &&
-                        cachedDifficulty >= context.MinimumVarDiffDifficulty && cachedDifficulty <= MaximumVarDiff)
+                    if(WorkerActivityTracker == null)
+                        logger.Warn(() => $"[{connection.ConnectionId}] Reconnect difficulty cache is unavailable on this pool instance");
+                    else if(!WorkerActivityTracker.TryGetReconnectDifficulty(poolConfig.Id, context.Miner, context.Worker, out var cachedDifficulty))
+                        logger.Info(() => $"[{connection.ConnectionId}] No cached reconnect difficulty found for the authorized worker");
+                    else if(cachedDifficulty < context.MinimumVarDiffDifficulty || cachedDifficulty > MaximumVarDiff)
+                        logger.Warn(() => $"[{connection.ConnectionId}] Cached reconnect difficulty {cachedDifficulty:G} is outside the current worker range and was ignored");
+                    else
                     {
+                        context.CachedReconnectDifficulty = cachedDifficulty;
                         context.SetDifficulty(cachedDifficulty);
                         logger.Info(() => $"[{connection.ConnectionId}] Restored cached reconnect difficulty {cachedDifficulty:G} for the authorized worker");
                     }
@@ -134,6 +141,7 @@ public abstract class PoolBase : StratumServer,
                 catch(ArgumentOutOfRangeException)
                 {
                     // Pool or coin limits may have changed since the cached assignment.
+                    logger.Warn(() => $"[{connection.ConnectionId}] Cached reconnect difficulty could not be assigned under the current worker limits");
                 }
             }
             WorkerActivityTracker?.Update(poolConfig.Id, connection.ConnectionId, ipEndPoint.Port, context);

@@ -62,6 +62,20 @@ public class WorkerContextBase
     internal Action SnapshotChanged { get; set; }
     internal bool WorkerIdentityInitialized { get; private set; }
     internal bool ReconnectDifficultyRestoreAttempted { get; set; }
+    internal double? CachedReconnectDifficulty { get; set; }
+
+    internal bool ApplyCachedReconnectDifficulty(out double difficulty)
+    {
+        if(CachedReconnectDifficulty is not { } cached)
+        {
+            difficulty = default;
+            return false;
+        }
+
+        SetDifficulty(cached);
+        difficulty = cached;
+        return true;
+    }
     private DateTime lastActivity;
     private bool isAuthorized;
     public DateTime LastActivity { get => lastActivity; set { lastActivity = value; SnapshotChanged?.Invoke(); } }

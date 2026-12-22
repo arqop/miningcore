@@ -241,6 +241,7 @@ public class BitcoinPool : PoolBase
         context.IsAuthorized = await ValidateWorkerAsync(context, minerName, password, ct);
         context.Miner = minerName;
         context.Worker = workerName;
+        context.SnapshotChanged?.Invoke();
 
         if(context.IsAuthorized)
         {
@@ -608,7 +609,17 @@ public class BitcoinPool : PoolBase
 
         // BLAKE2b supplies its validated value and retains its separate legacy
         // notification contract; generic no-ops publish nothing beyond the ack.
-        if(requestedDiff > poolEndpoint.Difficulty && (parsedDifficulty.HasValue || requestedDiff != context.Difficulty))
+        if(context.ApplyCachedReconnectDifficulty(out var cachedReconnectDifficulty))
+        {
+            // Device startup suggestions arrive after authorize. Keep the saved
+            // assignment authoritative for this reconnect instead of immediately
+            // replacing it with the device's stale startup value.
+            await NotifyAssignedDifficultyAsync(connection);
+            await PublishReplacementAssignmentAsync(connection);
+
+            logger.Info(() => $"[{connection.ConnectionId}] Difficulty request overridden by cached reconnect assignment: miner={context.Miner ?? "-"} worker={context.Worker ?? "-"} requestedDiff={requestedDiff:G} assignedDiff={cachedReconnectDifficulty:G}");
+        }
+        else if(requestedDiff > poolEndpoint.Difficulty && (parsedDifficulty.HasValue || requestedDiff != context.Difficulty))
         {
             context.SetDifficulty(requestedDiff.Value);
             await NotifyAssignedDifficultyAsync(connection);
