@@ -20,7 +20,7 @@ services:
       - pool
 
   miningcore:
-    image: ghcr.io/arqop/miningcore:clc2-quinary-b599369319402516ab27dc07b77aa84d7dfc87d9
+    image: ghcr.io/arqop/miningcore:main
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -83,7 +83,8 @@ networks:
     external: true
     name: arqop-pool-stratum
   pool:
-    internal: true
+    external: true
+    name: arqop-pool_pool
   auroracoin-rpc:
     external: true
     name: arqop-stack_auroracoin_rpc_backend

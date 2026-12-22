@@ -206,8 +206,8 @@
           "difficulty": 0.001,
           "varDiff": {
             "minDiff": 1e-06,
-            "targetTime": 15,
-            "retargetTime": 180,
+            "targetTime": 5,
+            "retargetTime": 60,
             "variancePercent": 40,
             "retargetFraction": 0.25,
             "maxDeltaPercent": 25
