@@ -10,6 +10,7 @@ using Miningcore.Blockchain;
 using Miningcore.Blockchain.Alephium;
 using Miningcore.Blockchain.Beam;
 using Miningcore.Blockchain.Kaspa;
+using Miningcore.Blockchain.Zano;
 using Miningcore.Configuration;
 using Miningcore.Crypto.Hashing.Algorithms;
 using Miningcore.Messaging;
@@ -257,16 +258,17 @@ public class DifficultyReviewHardeningTests
         var assembly = typeof(WorkerContextBase).Assembly;
         var jobType = assembly.GetType($"{ns}.{family}Job");
         var managerType = assembly.GetType($"{ns}.{family}JobManager");
-        // Deliberately unprepared jobs: template identity must be checked before
-        // accessing a native hasher, candidate state, deduplication or daemon RPC.
-        var old = RuntimeHelpers.GetUninitializedObject(jobType);
-        var current = RuntimeHelpers.GetUninitializedObject(jobType);
-        if(family == "Zano")
-        {
-            jobType.GetProperty("Height").SetValue(old, "100");
-            jobType.GetProperty("Height").SetValue(current, "100");
-        }
-        else
+        // Keep native hashing and RPC unavailable. Zano owns accepted nonces
+        // on the source template, so initialize both real template registries.
+        object Template() => family == "Zano" ? new ZanoJob(
+            new Miningcore.Blockchain.Zano.DaemonResponses.GetBlockTemplateResponse
+                { Blob = "00", Height = 100, Difficulty = 1000 },
+            new byte[4], new ZanoCoinTemplate { ShareMultiplier = 1 }, new PoolConfig(),
+            new ClusterConfig(), "prev", Substitute.For<Miningcore.Crypto.Hashing.Progpow.IProgpowCache>())
+            : RuntimeHelpers.GetUninitializedObject(jobType);
+        var old = Template();
+        var current = Template();
+        if(family != "Zano")
         {
             var templateType = jobType.GetProperty("BlockTemplate").PropertyType;
             var template = Activator.CreateInstance(templateType);
@@ -282,7 +284,7 @@ public class DifficultyReviewHardeningTests
         managerType.BaseType.GetField("currentJob", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(manager, current);
         var workerType = assembly.GetType($"{ns}.{family}WorkerJob");
         var assigned = Activator.CreateInstance(workerType, "assigned", 10d);
-        workerType.GetProperty("Height").SetValue(assigned, family == "Zano" ? (object) "100" : 100u);
+        workerType.GetProperty("Height").SetValue(assigned, old is ZanoJob zano ? (object) zano.Height : 100u);
         workerType.GetProperty("DifficultyTemplate", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(assigned, old);
         var context = (WorkerContextBase) Activator.CreateInstance(assembly.GetType($"{ns}.{family}WorkerContext"));
         context.Init(10, null, new MockMasterClock());
@@ -294,12 +296,40 @@ public class DifficultyReviewHardeningTests
             await (ValueTask<Share>) managerType.GetMethod("SubmitShareAsync").Invoke(manager,
                 new[] { connection, request, assigned, (object) CancellationToken.None }));
         Assert.Equal("block expired", failure.Message);
+        if(old is ZanoJob stale)
+        {
+            Assert.Empty(stale.AcceptedNonces);
+            Assert.Empty(((ZanoJob) current).AcceptedNonces);
+            return;
+        }
         var submissions = workerType.GetField("Submissions").GetValue(assigned);
         Assert.Equal(0, (int) submissions.GetType().GetProperty("Count").GetValue(submissions));
     }
 
     [Fact]
-    public void BeamStableInputKeepsNumericEchoAndLatestTarget()
+    public void BeamDownwardRetargetDoesNotApplyToEarlierReceipts()
+    {
+        var time = new ManualTimeProvider();
+        var worker = new BeamWorkerContext();
+        worker.Init(32, null, new MockMasterClock(), time);
+        var template = new BeamJob();
+        NonBitcoinCandidateCreditTests.ConfigurePolicy(template);
+        var old = template.ForWorker(worker);
+        var receipt = worker.CaptureShareReceipt();
+        time.AdvanceMonotonic(TimeSpan.FromSeconds(1));
+        worker.SetDifficulty(8);
+        var current = template.ForWorker(worker, nextId: () => "2");
+        using(worker.UseShareReceipt(receipt))
+        {
+            Assert.Throws<StratumException>(() => worker.ValidateShareDifficulty(12, false, old));
+            Assert.Throws<StratumException>(() => worker.ValidateShareDifficulty(12, false, current));
+        }
+        using(worker.UseShareReceipt(worker.CaptureShareReceipt()))
+            Assert.Equal(8d, worker.ValidateShareDifficulty(12, false, current));
+    }
+
+    [Fact]
+    public void BeamStableInputKeepsSeparateNumericEchoesAndIssuedTargets()
     {
         var worker = new BeamWorkerContext();
         worker.Init(10, null, new MockMasterClock());
@@ -309,11 +339,14 @@ public class DifficultyReviewHardeningTests
         var old = template.ForWorker(worker);
         worker.AddJob(old, 4);
         worker.SetDifficulty(40);
-        var current = template.ForWorker(worker);
+        var current = template.ForWorker(worker, nextId: () => "12346");
         worker.AddJob(current, 4);
-        Assert.Equal("12345", current.JobId);
+        Assert.Equal("12345", old.JobId);
+        Assert.Equal("12346", current.JobId);
+        Assert.Same(old, worker.GetJob(long.Parse(old.JobId).ToString()));
         Assert.Same(current, worker.GetJob(long.Parse(current.JobId).ToString()));
-        Assert.Throws<StratumException>(() => worker.ValidateShareDifficulty(20, false, worker.GetJob("12345")));
-        Assert.Equal(40, worker.ValidateShareDifficulty(40, false, worker.GetJob("12345")));
+        Assert.Equal(10, worker.ValidateShareDifficulty(20, true, worker.GetJob(old.JobId)));
+        Assert.Throws<StratumException>(() => worker.ValidateShareDifficulty(20, false, worker.GetJob(current.JobId)));
+        Assert.Equal(40, worker.ValidateShareDifficulty(40, false, worker.GetJob(current.JobId)));
     }
 }

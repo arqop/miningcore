@@ -6,6 +6,18 @@ revision, paused flag and outstanding batch count. Unknown/unreadable state retu
 [wallet control protocol and alerting guide](emergency-wallet-stop.md); this read-only
 endpoint is separate from process-local payment settings and mining accounting.
 
+On a combined mining/payout node, miner balances, payment history (including counts),
+earnings and payment thresholds use the active payout ledger. An unverifiable connection
+or mismatched physical accounting table returns HTTP 503 rather than a plausible
+zero, including when changing a miner's payout threshold. In pool summaries only,
+an unavailable `totalPaid` is unknown (null or omitted), so mining statistics can
+still be returned. Each pool's total requires an ownership and live-lock check
+and a short table-verification transaction: retain API rate limiting and avoid aggressive polling.
+On the miner dashboard, pending balance, lifetime and daily paid totals, and the latest
+payment describe one database snapshot, even if a payout commits while the request is
+running. Hashrate and other nonfinancial statistics can be sampled separately.
+API-only nodes still read their configured database; point them at the same primary.
+
 This guide describes the API implemented by the current repository. The root URL is normally
 `http://HOST:4000`; use HTTPS through a trusted reverse proxy for public access.
 
@@ -207,7 +219,7 @@ only these approved blockchain-specific fields:
 | Kaspa | `minimumConfirmations`, `versionEnablingMaxFee`, `maxFee` |
 | Warthog | `maximumTransactionFees`, `keepTransactionFees`, `minimumConfirmations`, `maxDegreeOfParallelPayouts` |
 | Xelis | `minimumConfirmations`, `maximumDestinationPerTransfer`, `keepTransactionFees` |
-| Zano | `minimumPaymentToPaymentId`, `revealPoolAddress`, `hideMinerAddress`, `maximumDestinationPerTransfer`, `keepTransactionFees`, `maxFee` |
+| [Zano SOLO](zano-solo.md#supported-destinations) | `minimumPaymentToPaymentId` (integrated only), `revealPoolAddress`, `hideMinerAddress`, `maximumDestinationPerTransfer`, `keepTransactionFees`, `maxFee` |
 
 Approved keys retain the spelling supplied by the configuration and remain nested under `extra`.
 Approved scalar values retain their configured JSON type and value, including coercible legacy
@@ -329,6 +341,14 @@ manager-owned uncertain event covers every initially selected balance; handler-o
 conclusive-failure events can cover only the payable subset after below-precision balances are
 omitted.
 
+For Zano, a `failure` event after a conclusive partial payout covers the selected
+batch. Check `acceptedCount`, `failedCount`, `uncertainCount` and `notAttemptedCount`;
+do not treat all selected miners as unpaid. Successful Zano events report the gross
+ledger debit in `amount`, the destination total in `submittedAmount`, the requested
+wallet fee in `txFee` and its payer in `feePaidByMiners` (false means pool-funded).
+This fee comes from the transfer request, not an independent on-chain measurement. A miner-funded
+fee reduces the destination total, not the gross debit. It is not a precision adjustment.
+
 The payout manager is the sole notification owner for uncertain outcomes across supported coin
 families. Paged and per-recipient handlers preserve recipients already persisted as `accepted`,
 explicit wallet rejections as `failed`, the wallet call in progress as `uncertain`, and untouched
@@ -338,7 +358,7 @@ shutdown without a payout-failure event.
 
 All outcome aggregate amount fields (`acceptedAmount`, `failedAmount`, `uncertainAmount` and
 `notAttemptedAmount`) represent original amounts owed. `submittedAmount` is the sum requested from
-the wallet for attempted recipients whose submitted amount is known. `precisionAdjustment` is the
+the wallet for attempted recipients whose submitted amount is known. When provided, `precisionAdjustment` is the
 sum of each attempted recipient's `SubmittedAmount - Amount`; it excludes every `NotAttempted`
 balance, including cancellation-skipped and below-precision recipients.
 

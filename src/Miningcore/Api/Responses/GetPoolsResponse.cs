@@ -93,7 +93,7 @@ public partial class PoolInfo
     public AuxiliaryMiningInfo AuxiliaryMining { get; set; }
 
     public MinerPerformanceStats[] TopMiners { get; set; }
-    public decimal TotalPaid { get; set; }
+    public decimal? TotalPaid { get; set; }
     public uint TotalBlocks { get; set; }
     public uint TotalConfirmedBlocks { get; set; }
     public uint TotalPendingBlocks { get; set; }

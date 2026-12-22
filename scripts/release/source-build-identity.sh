@@ -3,13 +3,12 @@
 # Resolve optional assembly metadata for a source build. Development and feature
 # branches intentionally retain GitVersion's calculated version. A clean checkout
 # at one exact SemVer release tag receives the same identity as the release workflow.
-source "$(dirname "${BASH_SOURCE[0]}")/release-version.sh"
-
 miningcore_resolve_source_build_identity() {
   local repository_root="$1"
   local output_variable="$2"
   local -n output_arguments="$output_variable"
   local candidate
+  local version_pattern
   local source_commit
   local -a release_tags=()
 
@@ -19,8 +18,9 @@ miningcore_resolve_source_build_identity() {
     return 0
   fi
 
+  version_pattern=$(bash "$(dirname "${BASH_SOURCE[0]}")/read-release-version-pattern.sh") || return 1
   while IFS= read -r candidate; do
-    if miningcore_is_release_tag "$candidate"; then
+    if [[ "$candidate" =~ ^${version_pattern}$ ]]; then
       release_tags+=("$candidate")
     fi
   done < <(git -C "$repository_root" tag --points-at HEAD --list 'v*')

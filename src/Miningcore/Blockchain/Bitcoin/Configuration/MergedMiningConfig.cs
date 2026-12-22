@@ -54,6 +54,7 @@ public class MergedMiningConfig
     /// If omitted, each enabled child uses its configured auxiliary pool wallet.
     /// </summary>
     public bool RequireAuxAddress { get; set; } = true;
+    public int RouteRevision { get; set; } = 1;
 
     /// <summary>
     /// Use the legacy wallet-backed getauxblock RPC for template creation

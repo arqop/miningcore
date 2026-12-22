@@ -29,6 +29,7 @@ using Miningcore.Blockchain.Progpow;
 using Miningcore.Blockchain.Warthog;
 using Miningcore.Blockchain.Xelis;
 using Miningcore.Blockchain.Zano;
+using ZanoTemplate = Miningcore.Blockchain.Zano.DaemonResponses.GetBlockTemplateResponse;
 using Miningcore.Configuration;
 using Miningcore.Crypto.Hashing.Progpow;
 using Miningcore.JsonRpc;
@@ -54,7 +55,7 @@ namespace Miningcore.Tests.Mining;
 // Exercise concrete pools, their real request handlers and their real broadcast /
 // difficulty hooks. Only daemon responses and ready job templates are fixtures;
 // the synchronization, protocol mutations, publication and connection are real.
-public class PoolFamilyAssignmentTests : TestBase
+public partial class PoolFamilyAssignmentTests : TestBase
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly string[] Families = { "Alephium", "Beam", "Bitcoin", "Conceal", "Cryptonote",
@@ -334,7 +335,7 @@ public class PoolFamilyAssignmentTests : TestBase
     [InlineData("login", "nicehash-top-level")]
     public async Task SharedAdmissionChargesOnlyDifficultyHintsAcrossLoginShapes(string method, string shape)
     {
-        await using var fixture = await Fixture.Create(this, "Bitcoin");
+        await using var fixture = await Fixture.Create(this, method == "eth_submitLogin" ? "Ethereum" : "Bitcoin");
         var admission = typeof(PoolBase).GetMethod("AdmitDifficultyRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic);
         Task<bool> Admit(bool hint)
         {
@@ -352,6 +353,99 @@ public class PoolFamilyAssignmentTests : TestBase
         Assert.True(await Admit(false));
         Assert.False(fixture.Connection.IsDisconnectRequested);
         Assert.Equal(10, fixture.Connection.Context.Difficulty);
+    }
+
+    [Fact]
+    public async Task XelisAuthorizationChargesPasswordNotWorkerBeforeDaemonOrAssignment()
+    {
+        await using var fixture = await Fixture.Create(this, "Xelis");
+        fixture.UseWire();
+        var worker = fixture.Connection.Context;
+        var budget = worker.DifficultyRequests;
+        for(var i = 1; i < Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Capacity; i++)
+            Assert.Equal(Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Admission.Allowed, budget.TryAcquire());
+        await fixture.XelisLogin("d=42", "x", 10);
+        fixture.AssertOneSuccess(10);
+        await fixture.XelisLogin("rig", "d=55", 11);
+        fixture.AssertOneSuccess(11);
+        Assert.Equal(55d, worker.Difficulty);
+        var calls = fixture.DaemonCalls;
+        Assert.True(calls > 0);
+        var before = fixture.Messages.Count;
+        await worker.AssignmentGate.WaitAsync();
+        try
+        {
+            await fixture.XelisLogin("other", "d=99", 12).WaitAsync(Timeout);
+            fixture.AssertError(12, StratumError.Other, "Too many difficulty requests; retry later");
+            Assert.Single(fixture.Messages.Skip(before).Where(m => m["method"]?.Value<string>() != "test.assignment.fence"));
+            Assert.Equal(calls, fixture.DaemonCalls);
+            Assert.Equal("rig", worker.Worker);
+            Assert.Equal(55d, worker.Difficulty);
+            Assert.False(worker.HasPendingDifficulty);
+            Assert.True(worker.IsAuthorized);
+        }
+        finally { worker.AssignmentGate.Release(); }
+    }
+
+    [Fact]
+    public async Task EquihashTargetSuggestionUsesSharedBudgetBeforeAssignmentGate()
+    {
+        await using var fixture = await Fixture.Create(this, "Equihash");
+        fixture.UseWire();
+        var worker = fixture.Connection.ContextAs<EquihashWorkerContext>();
+        await fixture.Broadcast();
+        await fixture.Flush();
+        var firstId = fixture.Messages.Single(m => (string)m["method"] == BitcoinStratumMethods.MiningNotify)["params"][0].Value<string>();
+        var first = worker.GetJob(firstId);
+        Assert.NotNull(first);
+        var initial = worker.Difficulty;
+        var start = fixture.Messages.Count;
+        // A changed target needs replacement work even on the same template.
+        var budget = worker.DifficultyRequests;
+        for(var i = 3; i < Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Capacity; i++)
+            Assert.Equal(Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Admission.Allowed, budget.TryAcquire());
+        await fixture.DeviceRequest(55, 10);
+        Assert.Equal(55d, worker.Difficulty);
+        var pair = fixture.Messages.Skip(start).Where(m => (string)m["method"] != "test.assignment.fence").ToArray();
+        Assert.Equal(new[] { EquihashStratumMethods.SetTarget, BitcoinStratumMethods.MiningNotify }, pair.Select(m => (string)m["method"]));
+        Blockchain.WireTargetTests.AssertTarget(EquihashConstants.ZCashDiff1b, 55, (string)pair[0]["params"][0]);
+        var nextId = pair[1]["params"][0].Value<string>();
+        Assert.NotEqual(firstId, nextId);
+        var replacement = worker.GetJob(nextId);
+        Assert.NotNull(replacement);
+        start = fixture.Messages.Count;
+        await fixture.DeviceRequest(55, 12);
+        var repeat = Assert.Single(fixture.Messages.Skip(start).Where(m => (string)m["method"] != "test.assignment.fence"));
+        Assert.True(JToken.DeepEquals(pair[0], repeat));
+        Assert.Equal(55d, worker.ExplicitDifficultyFloor);
+        Assert.Same(replacement, worker.GetJob(nextId));
+
+        fixture.AdvanceEquihashTemplate();
+        start = fixture.Messages.Count;
+        await fixture.DeviceRequest(55, 13);
+        var fresh = fixture.Messages.Skip(start).Where(m => (string)m["method"] != "test.assignment.fence").ToArray();
+        Assert.Equal(new[] { EquihashStratumMethods.SetTarget, BitcoinStratumMethods.MiningNotify }, fresh.Select(m => (string)m["method"]));
+        Assert.True(JToken.DeepEquals(pair[0], fresh[0]));
+        var freshId = fresh[1]["params"][0].Value<string>();
+        Assert.NotEqual(nextId, freshId);
+        Assert.NotNull(worker.GetJob(freshId));
+        var before = fixture.Messages.Count;
+
+        await worker.AssignmentGate.WaitAsync();
+        try
+        {
+            // Refusal must not wait for, much less modify, an in-flight assignment.
+            await fixture.DeviceRequest(100, 11).WaitAsync(Timeout);
+            fixture.AssertError(11, StratumError.Other, "Too many difficulty requests; retry later");
+            Assert.Single(fixture.Messages.Skip(before).Where(m => m["method"]?.Value<string>() != "test.assignment.fence"));
+            Assert.Equal(55d, worker.Difficulty);
+            Assert.False(worker.HasPendingDifficulty);
+            Assert.False(fixture.Connection.IsDisconnectRequested);
+        }
+        finally { worker.AssignmentGate.Release(); }
+        fixture.Time.Timestamp += TimeSpan.FromMinutes(2).Ticks;
+        Assert.False(worker.TryValidateShareDifficulty(initial, false, first, out _));
+        Assert.Equal(55d, worker.ValidateShareDifficulty(55, false, replacement));
     }
 
     private async Task Race(string family, bool idleOwnsGate)
@@ -431,6 +525,73 @@ public class PoolFamilyAssignmentTests : TestBase
         var targetIndex = fixture.Messages.FindLastIndex(m => m["method"]?.Value<string>() is "mining.set_difficulty" or "mining.set_target");
         Assert.True(fixture.Messages.IndexOf(replacement) > targetIndex);
         Assert.Empty(fixture.Errors.Logs);
+    }
+
+    [Theory]
+    [InlineData("Equihash")]
+    [InlineData("Ergo")]
+    [InlineData("Handshake")]
+    [InlineData("Nexa")]
+    [InlineData("Progpow")]
+    [InlineData("Satoshicash")]
+    public async Task PreSubscribeLogin_WireIdentityChangeRestoresPortPolicy(string family)
+    {
+        await using var fixture = await Fixture.Create(this, family);
+        await fixture.PrepareFreshLogin("mining.authorize");
+        var worker = fixture.Connection.Context;
+        var automatic = worker.VarDiff;
+        Assert.NotNull(automatic);
+        await fixture.DispatchRequest(new JsonRpcRequest("mining.authorize", new[] { "fixture.first", "d=128" }, 1));
+        fixture.AssertOneSuccess(1);
+        Assert.Equal(128, worker.Difficulty);
+        Assert.Null(worker.VarDiff);
+        await fixture.DispatchRequest(new JsonRpcRequest("mining.authorize", new[] { "fixture.second", "x" }, 2));
+        fixture.AssertOneSuccess(2);
+        Assert.Same(automatic, worker.VarDiff);
+        Assert.Equal(10, worker.Difficulty);
+        Assert.Null(worker.ExplicitDifficultyFloor);
+        Assert.True(worker.IsAuthorized);
+        Assert.False(worker.IsSubscribed);
+    }
+
+    [Theory]
+    [InlineData("Equihash")]
+    [InlineData("Ergo")]
+    [InlineData("Handshake")]
+    [InlineData("Nexa")]
+    [InlineData("Progpow")]
+    [InlineData("Satoshicash")]
+    public async Task PreSubscribeLogin_RestoresPortAndDevicePolicy(string family)
+    {
+        await using var fixture = await Fixture.Create(this, family);
+        var worker = fixture.Connection.Context;
+        worker.IsSubscribed = worker.IsAuthorized = false;
+        var automatic = worker.VarDiff;
+        Assert.NotNull(automatic);
+        worker.EnqueueNewDifficulty(12);
+        await fixture.Authorize(difficulty:128);
+        Assert.Equal(128, worker.Difficulty);
+        Assert.Null(worker.VarDiff);
+        await fixture.Authorize(passwordOverride:"x");
+        Assert.Equal(128, worker.Difficulty);
+        await fixture.Authorize(passwordOverride:"x", identity:"fixture.second");
+        Assert.Equal(10, worker.Difficulty);
+        Assert.Null(worker.ExplicitDifficultyFloor);
+        Assert.Same(automatic, worker.VarDiff);
+        Assert.Equal(12d, worker.PendingDifficulty);
+        await fixture.Authorize(difficulty:128);
+        await fixture.Authorize(difficulty:32, identity:"other.worker");
+        Assert.Equal(32, worker.Difficulty);
+        worker.IsAuthorized = false; // failed login, then retry with no hint
+        await fixture.Authorize(passwordOverride:"x", identity:"other.worker");
+        Assert.Same(automatic, worker.VarDiff);
+        worker.SetDifficulty(20, DifficultyOrigin.Device);
+        await fixture.Authorize(difficulty:128);
+        await fixture.Authorize(passwordOverride:"x", identity:"fixture.final");
+        worker.CompleteSubscriptionDifficulty(null);
+        Assert.Equal(20, worker.Difficulty);
+        Assert.Equal(20d, worker.ExplicitDifficultyFloor);
+        Assert.Same(automatic, worker.VarDiff);
     }
 
     [Theory]
@@ -666,6 +827,68 @@ public class PoolFamilyAssignmentTests : TestBase
         fixture.AssertOneSuccess(1);
         Assert.True(worker.IsAuthorized);
         Assert.Equal(55, worker.Difficulty);
+        if(protocol == "login")
+        {
+            for(var i = 1; i < Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Capacity; i++)
+                worker.DifficultyRequests.TryAcquire();
+            var id = 2;
+            foreach(var field in new[] { "Pass", "pAsS", "AGENT", "aGeNt" })
+            {
+                var args = new JObject { ["login"] = "invalid-address",
+                    [field] = field.StartsWith("p", StringComparison.OrdinalIgnoreCase) ? "d=100" : "NiceHash" };
+                await fixture.DispatchRequest(new JsonRpcRequest(protocol, args, id));
+                fixture.AssertError(id++, StratumError.Other, "Too many difficulty requests; retry later");
+                Assert.True(worker.IsAuthorized);
+                Assert.Equal(55, worker.Difficulty);
+                Assert.Equal("fixture", worker.UserAgent);
+            }
+            await fixture.DispatchLogin(protocol, null, id);
+            fixture.AssertOneSuccess(id);
+        }
+        else if(protocol == ZanoStratumMethods.SubmitLogin)
+        {
+            // The first hinted login spent one token. After the rest are spent,
+            // admission must reject another hint without revoking the V1 session.
+            for(var i = 1; i < Miningcore.Blockchain.BitcoinBlake2b.DifficultyRequestBudget.Capacity; i++)
+                worker.DifficultyRequests.TryAcquire();
+            await fixture.DispatchLogin(protocol, 100, 2);
+            fixture.AssertError(2, StratumError.Other, "Too many difficulty requests; retry later");
+            Assert.True(worker.IsAuthorized);
+            Assert.Equal(55, worker.Difficulty);
+            await fixture.DispatchRequest(new JsonRpcRequest(protocol, new[] { "invalid-address", "x", "NiceHash" }, 6));
+            fixture.AssertError(6, StratumError.Other, "Too many difficulty requests; retry later");
+            await fixture.DispatchLogin(protocol, null, 3);
+            fixture.AssertOneSuccess(3);
+            Assert.Equal(55, worker.Difficulty);
+            var originalAgent = worker.UserAgent;
+            await fixture.DispatchRequest(new JsonRpcRequest(ZanoStratumMethods.Subscribe, Array.Empty<string>(), 4));
+            fixture.AssertError(4, StratumError.MinusOne, "invalid request");
+            await fixture.DispatchRequest(new JsonRpcRequest(ZanoStratumMethods.Subscribe, new[] { "other", "2" }, 5));
+            fixture.AssertError(5, StratumError.MinusOne, "protocol mismatch");
+            Assert.Equal(1, ((ZanoWorkerContext)worker).ProtocolVersion);
+            Assert.True(worker.IsAuthorized && worker.IsSubscribed);
+            Assert.Equal(originalAgent, worker.UserAgent);
+            await fixture.ZanoGetJob();
+            var poll = fixture.Messages.Single(m => m["id"]?.ToString() == "30")["result"];
+            Assert.NotEmpty(Assert.IsType<JArray>(poll));
+            var start = fixture.Messages.Count;
+            await fixture.Broadcast();
+            await fixture.Flush();
+            var push = Assert.Single(fixture.Messages.Skip(start).Where(m => (string)m["method"] != "test.assignment.fence"));
+            Assert.Null(push["method"]);
+            Assert.True(JToken.DeepEquals(poll, push["result"]));
+        }
+        else if(family == "Zano" && protocol == ZanoStratumMethods.Authorize)
+        {
+            foreach(var method in new[] { ZanoStratumMethods.SubmitLogin, ZanoStratumMethods.Login })
+            {
+                var id = method == ZanoStratumMethods.Login ? 5 : 4;
+                await fixture.DispatchRequest(new JsonRpcRequest(method, Array.Empty<string>(), id));
+                fixture.AssertError(id, StratumError.MinusOne, "protocol mismatch");
+            }
+            Assert.True(worker.IsAuthorized && worker.IsSubscribed);
+            Assert.Equal(2, ((ZanoWorkerContext)worker).ProtocolVersion);
+        }
     }
 
     public static IEnumerable<object[]> CandidateManagedFamilies => Families.Where(f => f != "Bitcoin" && !NeedsNative(f)).Select(f => new object[] { f });
@@ -854,13 +1077,57 @@ public class PoolFamilyAssignmentTests : TestBase
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp()
         {
-            if(Block)
+            // Pause the selected operation, not unrelated consumers of the shared
+            // clock (for example admission while the idle sweep owns the gate).
+            if(Block && Entered.TrySetResult())
             {
-                Entered.TrySetResult();
                 if(!Release.Wait(Timeout))
                     throw new TimeoutException("Concrete pool idle calculation did not release");
             }
             return Timestamp;
+        }
+    }
+
+    private sealed class ObservedZanoManager(IComponentContext ctx, IMasterClock clock, IMessageBus bus)
+        : ZanoJobManager(ctx, clock, bus)
+    {
+        internal Task<bool> Observe(uint height, char parent, bool invalid = false) =>
+            UpdateJob(default, json: JsonConvert.SerializeObject(new { result = new
+            {
+                height, prev_hash = new string(parent, 64), status = "OK", seed = new string('0', 64),
+                difficulty = 1000, blocktemplate_blob = invalid ? "ff" : "00"
+            }}));
+
+        internal Func<CancellationToken, Task<RpcResponse<ZanoTemplate>>> ReadTemplate;
+        internal override Task<RpcResponse<ZanoTemplate>> FetchBlockTemplateAsync(CancellationToken ct) =>
+            ReadTemplate?.Invoke(ct) ?? base.FetchBlockTemplateAsync(ct);
+
+        internal void StartRefresh(CancellationToken ct) => SetupJobUpdates(ct);
+        internal void TriggerRefresh() => OnBlockFound();
+
+        internal override void VerifyUnchangedTemplate(ZanoTemplate template, ZanoJob current)
+        {
+            if(template.Blob == "ff")
+                throw new System.IO.InvalidDataException("withdrawn");
+            if(template.Blob != "00")
+                base.VerifyUnchangedTemplate(template, current);
+        }
+
+        internal override Task<ZanoJob> BuildVerifiedJobAsync(
+            Miningcore.Blockchain.Zano.DaemonResponses.GetBlockTemplateResponse template,
+            string parent, CancellationToken ct)
+        {
+            var job = new ZanoProofJob(new ZanoProofCache(), template.Height, parent);
+            if(template.Blob == "ff") VerifyWorkDomain(job); // real missing-commitment failure
+            return Task.FromResult<ZanoJob>(job);
+        }
+
+        internal Action AfterRead;
+        public override ZanoJob GetJobForStratum()
+        {
+            var selected = base.GetJobForStratum();
+            AfterRead?.Invoke();
+            return selected;
         }
     }
 
@@ -885,6 +1152,17 @@ public class PoolFamilyAssignmentTests : TestBase
         private ILogger logger;
         private readonly IBanManager bans = Substitute.For<IBanManager>();
         internal int DaemonCalls => daemon.Calls;
+        internal int GenesisCalls => Volatile.Read(ref daemon.GenesisCalls);
+        internal Func<Task<string>> GenesisReply { set => daemon.GenesisReply = value; }
+        internal bool LoseSubmissionReply { set => daemon.LoseSubmissionReply = value; }
+        internal Action OnSubmission { set => daemon.OnSubmission = value; }
+        internal CancellationToken RequestToken { get; private set; }
+        internal void EndPeer() => client.Client.Shutdown(SocketShutdown.Send);
+        internal void StopHost() => stop.Cancel();
+        internal Task SendFrame(JsonRpcRequest request) =>
+            client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(request) + "\n")).AsTask();
+        internal readonly IBlockCandidateRecorder Candidates = Substitute.For<IBlockCandidateRecorder>();
+        internal ZanoJobManager ZanoManager => (ZanoJobManager) manager;
         private TaskCompletionSource flushed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private TaskCompletionSource requestHandled;
         internal TaskCompletionSource RequestEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -893,15 +1171,16 @@ public class PoolFamilyAssignmentTests : TestBase
         internal readonly NLog.Targets.MemoryTarget Warnings = new() { Layout = "${level}|${message}" };
         internal readonly NLog.Targets.MemoryTarget AssignmentDiagnostics = new() { Layout = "${level}|${message}" };
         internal readonly List<JObject> Messages = new();
+        internal readonly IMessageBus ShareBus = Substitute.For<IMessageBus>();
         internal PoolBase Pool { get; private set; }
         internal StratumConnection Connection { get; private set; }
 
-        internal static async Task<Fixture> Create(PoolFamilyAssignmentTests test, string family)
+        internal static async Task<Fixture> Create(PoolFamilyAssignmentTests test, string family, string connectionId = "concrete")
         {
             var fixture = new Fixture();
             try
             {
-                fixture.Initialize(test, family);
+                fixture.Initialize(test, family, connectionId);
                 return fixture;
             }
             catch
@@ -911,7 +1190,7 @@ public class PoolFamilyAssignmentTests : TestBase
             }
         }
 
-        private void Initialize(PoolFamilyAssignmentTests test, string family)
+        private void Initialize(PoolFamilyAssignmentTests test, string family, string connectionId)
         {
             this.family = family;
             serializerSettings = test.jsonSerializerSettings;
@@ -922,12 +1201,15 @@ public class PoolFamilyAssignmentTests : TestBase
             {
                 b.RegisterInstance(Substitute.For<IBlockRepository>());
                 b.RegisterInstance(Substitute.For<IShareRepository>());
+                b.RegisterInstance(Candidates);
+                if(family == "Zano") b.RegisterInstance(ShareBus);
                 b.RegisterInstance(factory);
             });
             var extraNonce = Substitute.For<IExtraNonceProvider>();
             extraNonce.Next().Returns("00000001");
             extraNonce.ByteSize.Returns(4);
             var managerType = typeof(PoolBase).Assembly.GetType($"Miningcore.Blockchain.{family}.{family}JobManager", true);
+            if(family == "Zano") managerType = typeof(ObservedZanoManager);
             var constructor = managerType.GetConstructors().Single();
             manager = constructor.Invoke(constructor.GetParameters().Select(p =>
                 p.ParameterType == typeof(IComponentContext) ? (object) scope :
@@ -937,7 +1219,7 @@ public class PoolFamilyAssignmentTests : TestBase
             var poolType = typeof(PoolBase).Assembly.GetType($"Miningcore.Blockchain.{family}.{family}Pool", true);
             Pool = (PoolBase) Activator.CreateInstance(poolType, scope, test.jsonSerializerSettings,
                 Substitute.For<IConnectionFactory>(), Substitute.For<IStatsRepository>(), test.container.Resolve<IMapper>(),
-                clock, Substitute.For<IMessageBus>(), streams, new NicehashService(factory, cache));
+                clock, ShareBus, streams, new NicehashService(factory, cache));
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var endpoint = (IPEndPoint) listener.LocalEndpoint;
@@ -948,6 +1230,13 @@ public class PoolFamilyAssignmentTests : TestBase
                 Extra = new Dictionary<string, object> { ["z-address"] = "fixture", ["enableStaticDifficulty"] = true },
                 Ports = new Dictionary<int, PoolEndpoint> { [endpoint.Port] = port } };
             cluster = new ClusterConfig { Banning = new ClusterBanningConfig { BanOnLoginFailure = false } };
+            if(family == "Zano")
+            {
+                Candidates.ReserveZanoCandidateAsync(Arg.Any<Share>(), Arg.Any<CancellationToken>()).Returns(call =>
+                    test.container.Resolve<IMapper>().Map<Miningcore.Persistence.Model.Block>(call.Arg<Share>()));
+                config.PaymentProcessing = new() { PayoutScheme = PayoutScheme.SOLO };
+                config.OrdinaryRewardPolicy = Miningcore.Payments.OrdinaryRewardPolicy.Capture(config);
+            }
             Pool.Configure(config, cluster);
             Pool.VarDiffTimeProvider = Time;
             SetField(Pool, "manager", manager);
@@ -971,7 +1260,6 @@ public class PoolFamilyAssignmentTests : TestBase
             else if(family == "Zano") SetField(manager, "networkType", ZanoNetworkType.Main);
             if(family is "Alephium" or "Beam" or "Ergo" or "Kaspa" or "Warthog" or "Xelis")
                 SetField(manager, "maxActiveJobs", 8);
-            if(family == "Beam") SetField(manager, "PoolNoncePrefix", "00000001");
             var logConfig = new NLog.Config.LoggingConfiguration();
             logConfig.AddRule(LogLevel.Error, LogLevel.Fatal, Errors);
             logConfig.AddRule(LogLevel.Warn, LogLevel.Warn, Warnings);
@@ -997,7 +1285,7 @@ public class PoolFamilyAssignmentTests : TestBase
             }
             else if(family is "Warthog")
                 SetField(manager, "restClient", new Miningcore.Rest.SimpleRestClient(factory, "http://fixture"));
-            else if(family is not ("Ethereum" or "Kaspa" or "Conceal" or "Cryptonote" or "Zano"))
+            else if(family is not ("Ethereum" or "Kaspa" or "Conceal" or "Cryptonote"))
                 SetField(manager, "rpc", rpc);
             job = ReadyJob(family, config, cluster);
             NonBitcoinCandidateCreditTests.ConfigurePolicy(job);
@@ -1006,19 +1294,19 @@ public class PoolFamilyAssignmentTests : TestBase
                 ((XelisJob) job).BindEpoch(XelisEpoch());
             if(family == "Equihash")
                 SetProperty(manager, "ChainConfig", ((EquihashCoinTemplate) coin).GetNetwork(NBitcoin.ChainName.Mainnet));
-            Connect(endpoint, port);
+            Connect(endpoint, port, connectionId);
             Assert.Null(VarDiffManager.Update(Connection.Context, options, clock));
             Time.Timestamp = 5 * TimeSpan.TicksPerSecond;
         }
 
-        private void Connect(IPEndPoint endpoint, PoolEndpoint port)
+        private void Connect(IPEndPoint endpoint, PoolEndpoint port, string connectionId = "concrete")
         {
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var socketEndpoint = (IPEndPoint) listener.LocalEndpoint;
             client.Connect(socketEndpoint);
             var socket = listener.AcceptSocket();
-            Connection = new StratumConnection(logger, streams, clock, "concrete", false);
+            Connection = new StratumConnection(logger, streams, clock, connectionId, false);
             Invoke(Pool, "OnConnect", Connection, endpoint);
             var worker = Connection.Context;
             worker.IsSubscribed = worker.IsAuthorized = true;
@@ -1038,6 +1326,7 @@ public class PoolFamilyAssignmentTests : TestBase
             dispatch = Connection.DispatchAsync(socket, stop.Token, new StratumEndpoint(endpoint, port),
                 (IPEndPoint) socket.RemoteEndPoint, null, async (connection, request, ct) =>
                 {
+                    RequestToken = ct;
                     RequestEntered.TrySetResult();
                     try { await (Task) onRequest.Invoke(Pool, new object[] { connection,
                         new Timestamped<JsonRpcRequest>(request, clock.Now), ct }); requestHandled?.TrySetResult(); }
@@ -1071,6 +1360,13 @@ public class PoolFamilyAssignmentTests : TestBase
             listenerLifetime = ((StratumServer) Pool).RunAsync(stop.Token, reservation);
             return endpoint.IPEndPoint;
         }
+        internal NetworkStream OpenMinerStream()
+        {
+            Connection.SendMessageOverride = null;
+            Connection.Context.IsAuthorized = Connection.Context.IsSubscribed = false;
+            Connection.ContextAs<ZanoWorkerContext>().ProtocolVersion = 0;
+            return client.GetStream();
+        }
         internal void UseWire()
         {
             Connection.SendMessageOverride = null;
@@ -1094,14 +1390,45 @@ public class PoolFamilyAssignmentTests : TestBase
         }
 
         internal Task Idle() => (Task) Invoke(Pool, "UpdateVarDiffAsync", Connection, true, stop.Token);
-        internal void SetCandidateCeiling(double ceiling)
+        internal void SwapAfterZanoRead(double ceiling)
+        {
+            var observed = (ObservedZanoManager) manager;
+            observed.AfterRead = () =>
+            {
+                observed.AfterRead = null;
+                SetCandidateCeiling(ceiling);
+            };
+        }
+        internal object SetCandidateCeiling(double ceiling)
         {
             job = ReadyJob(family, Pool.Config, cluster);
             NonBitcoinCandidateCreditTests.ConfigurePolicy(job, ceiling);
             SetField(manager, "currentJob", job);
+            return job;
         }
 
-        internal void RemoveTemplateForFault() => SetField(manager, "currentJob", null);
+        internal void InstallTemplate(object template)
+        {
+            job = template;
+            SetField(manager, "currentJob", template);
+        }
+        internal void RemoveTemplateForFault()
+        {
+            // No current Beam job is a normal upstream outage. Break the template of
+            // an available job to exercise the terminal construction-failure path.
+            if(family == "Beam")
+                SetProperty(job, "BlockTemplate", null);
+            else
+                SetField(manager, "currentJob", null);
+        }
+        internal void AdvanceEquihashTemplate()
+        {
+            var (_, wire, _, next) = JobNotificationSnapshotTests.CreateArrayJob("equihash");
+            SetProperty(next, "JobId", "next");
+            wire[0] = "next";
+            NonBitcoinCandidateCreditTests.ConfigurePolicy(next);
+            SetField(manager, "currentJob", next);
+        }
         internal void SuspendXelisWork()
         {
             XelisEpoch().Retire();
@@ -1115,7 +1442,8 @@ public class PoolFamilyAssignmentTests : TestBase
         internal Task ZanoGetJob() => DispatchRequest(new JsonRpcRequest(ZanoStratumMethods.GetWork, Array.Empty<object>(), 30));
         internal Task SuggestDifficulty() => DispatchRequest(new JsonRpcRequest("mining.suggest_difficulty",
             family == "Nexa" ? (object) 55d : new object[] { 55d }, 2));
-        internal Task Authorize(CancellationToken? ct = null, double difficulty = 55)
+        internal Task Authorize(CancellationToken? ct = null, double difficulty = 55,
+            string passwordOverride = null, string identity = null)
         {
             var address = family switch
             {
@@ -1125,9 +1453,9 @@ public class PoolFamilyAssignmentTests : TestBase
                 _ => "fixture",
             };
             var login = family is "Conceal" or "Cryptonote";
-            var password = "d=" + difficulty.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            var password = passwordOverride ?? "d=" + difficulty.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
             var request = new JsonRpcRequest(login ? "login" : family == "Beam" ? "login" : "mining.authorize",
-                login ? JObject.FromObject(new { login = address, pass = password, agent = "fixture" }) : (object) new[] { address + ".worker", password }, 1);
+                login ? JObject.FromObject(new { login = address, pass = password, agent = "fixture" }) : (object) new[] { identity ?? address + ".worker", password }, 1);
             if(family == "Beam")
                 request = JsonConvert.DeserializeObject<JsonRpcRequest>("{\"id\":1,\"method\":\"login\",\"api_key\":\"fixture.worker\",\"pass\":\"d=55\"}");
             if(family == "Xelis")
@@ -1213,6 +1541,8 @@ public class PoolFamilyAssignmentTests : TestBase
         }
 
         internal Task SubmitProgpow(object parameters, int id) => DispatchRequest(new JsonRpcRequest(ProgpowStratumMethods.SubmitShare, parameters, id));
+        internal Task XelisLogin(string worker, string password, int id) => DispatchRequest(new JsonRpcRequest(
+            BitcoinStratumMethods.Authorize, new[] { "fixture", worker, password }, id));
         internal Task SubmitXelis(string jobId, int id) => DispatchRequest(new JsonRpcRequest(XelisStratumMethods.SubmitShare,
             new[] { "fixture", jobId, "0000000000000001" }, id));
         internal Task SubmitXelisParameters(object parameters, int id) =>
@@ -1232,18 +1562,19 @@ public class PoolFamilyAssignmentTests : TestBase
             Assert.Equal(message, response["error"]["message"].Value<string>());
         }
 
-        private async Task DispatchRequest(JsonRpcRequest request)
+        internal async Task DispatchRequest(JsonRpcRequest request, bool expectDisconnect = false)
         {
             requestHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             await client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(request) + "\n"));
             await requestHandled.Task.WaitAsync(Timeout);
-            await Flush();
+            if(!expectDisconnect)
+                await Flush();
         }
 
         internal void AssertOneSuccess(int id)
         {
             var response = Assert.Single(Messages.Where(m => m["id"]?.Type == JTokenType.Integer && m["id"].Value<int>() == id));
-            Assert.True(response["error"] == null || response["error"].Type == JTokenType.Null);
+            Assert.True(response["error"] == null || response["error"].Type == JTokenType.Null, response["error"]?.ToString());
             Assert.NotNull(response["result"]);
             Assert.NotEqual(false, response["result"].Type == JTokenType.Boolean ? response["result"].Value<bool>() : true);
         }
@@ -1282,15 +1613,15 @@ public class PoolFamilyAssignmentTests : TestBase
             Assert.True(lastAssignment >= 0, $"{family} did not announce its assignment");
             var assigned = Messages[lastAssignment]["params"][0];
             if(family == "Equihash")
-                Assert.Equal(EquihashUtils.EncodeTarget(55, ((EquihashCoinTemplate) Coin(family)).GetNetwork(NBitcoin.ChainName.Mainnet)),
-                    assigned.Value<string>());
+                Blockchain.WireTargetTests.AssertTarget(((EquihashCoinTemplate) Coin(family)).GetNetwork(NBitcoin.ChainName.Mainnet).Diff1BValue,
+                    55, assigned.Value<string>());
             else if(family == "Progpow")
-                Assert.Equal(ProgpowUtils.RavencoinEncodeTarget(55), assigned.Value<string>());
+                Blockchain.WireTargetTests.AssertTarget(RavencoinConstants.Diff1B, 55, assigned.Value<string>());
             else if(family == "Ergo")
             {
                 Assert.Equal(1, assigned.Value<double>()); // Normal Ergo miners receive the effective target in the job.
                 var lastJob = Messages.Last(m => m["method"]?.Value<string>() == "mining.notify");
-                var expected = BitcoinConstants.Diff1 * 1191 / 65536; // floor(65536 / 55), protocol precision.
+                var expected = BitcoinConstants.Diff1 / 55;
                 Assert.Equal(expected.ToString(), lastJob["params"][6].Value<string>());
             }
             else
@@ -1345,8 +1676,10 @@ public class PoolFamilyAssignmentTests : TestBase
         if(family == "Progpow") return JobNotificationSnapshotTests.CreateProgpowJob("progpow");
         if(family is "Equihash" or "Xelis" or "Warthog" or "Ergo" or "Satoshicash")
         {
-            var job = JobNotificationSnapshotTests.CreateArrayJob(family.ToLowerInvariant()).Job;
+            var (_, wire, _, job) = JobNotificationSnapshotTests.CreateArrayJob(family.ToLowerInvariant());
             SetProperty(job, "JobId", "ready");
+            if(family == "Equihash")
+                wire[0] = "ready"; // Real templates initialize the cached notify and lookup ID together.
             return job;
         }
         if(family == "Ethereum") return new EthereumJob("ready", new EthereumBlockTemplate
@@ -1384,12 +1717,21 @@ public class PoolFamilyAssignmentTests : TestBase
             return new CryptonoteJob(new Miningcore.Blockchain.Cryptonote.DaemonResponses.GetBlockTemplateResponse
                 { Blob = NativeBlob, Difficulty = 1000, Height = 101, ReservedOffset = offset }, new byte[3], "ready",
                 (CryptonoteCoinTemplate) config.Template, config, cluster, "prev", "fixture");
-        var job = Substitute.For<ZanoJob>(new Miningcore.Blockchain.Zano.DaemonResponses.GetBlockTemplateResponse
-            { Blob = NativeBlob, Difficulty = 1000, Height = 101, SeedHash = new string('0', 64) }, new byte[3],
-            (ZanoCoinTemplate) config.Template, config, cluster, "prev", Substitute.For<IProgpowCache>());
-        job.PrepareWorkerJob(Arg.Any<double>()).Returns(c => new ZanoWorkerJob("aabb", c.Arg<double>())
-            { DifficultyTemplate = job, ExtraNonce = 1, Height = "0x00000065", SeedHash = new string('0', 64), Target = new string('f', 64) });
-        return job;
+        return new HeaderFixtureJob(config, cluster);
+    }
+
+    // Stub only the native header hash. Use the real target, nonce and template binding.
+    private sealed class HeaderFixtureJob(PoolConfig config, ClusterConfig cluster) :
+        ZanoJob(new Miningcore.Blockchain.Zano.DaemonResponses.GetBlockTemplateResponse
+            { Blob = "00", Difficulty = 1000, Height = 101, SeedHash = new string('0', 64) }, new byte[3],
+            (ZanoCoinTemplate) config.Template, config, cluster, "prev", Substitute.For<IProgpowCache>())
+    {
+        protected override byte[] EncodeBlob(uint workerExtraNonce)
+        {
+            var header = new byte[32];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(header, (ulong) BlockTemplate.Difficulty);
+            return header;
+        }
     }
 
     // Known-valid 330-byte CryptoNote blob, shared with the native conversion KAT.
@@ -1424,6 +1766,10 @@ public class PoolFamilyAssignmentTests : TestBase
     private sealed class DaemonStub : IAsyncDisposable
     {
         internal int Calls;
+        internal volatile bool LoseSubmissionReply;
+        internal int GenesisCalls;
+        internal volatile Func<Task<string>> GenesisReply;
+        internal Action OnSubmission;
         internal string XelisAlgorithm = "xel/v1";
         private readonly TcpListener listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource stop = new();
@@ -1444,10 +1790,24 @@ public class PoolFamilyAssignmentTests : TestBase
                         if(line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line[15..]);
                     var data = new char[length];
                     await reader.ReadBlockAsync(data, stop.Token);
-                    Interlocked.Increment(ref Calls);
-                    var id = JObject.Parse(new string(data))["id"];
+                    var request = JObject.Parse(new string(data));
+                    var genesis = ZanoDeployment.MainGenesis;
+                    if((string)request["method"] == ZanoCommands.GetBlockHeaderByHeight)
+                    {
+                        Interlocked.Increment(ref GenesisCalls);
+                        if(GenesisReply is { } reply)
+                            genesis = await reply().WaitAsync(stop.Token);
+                    }
+                    else
+                    {
+                        Interlocked.Increment(ref Calls);
+                        OnSubmission?.Invoke();
+                        if(LoseSubmissionReply) continue;
+                    }
+                    var id = request["id"];
                     var response = Encoding.UTF8.GetBytes(new JObject { ["id"] = id, ["result"] = new JObject
-                        { ["isvalid"] = true, ["is_valid"] = true, ["type"] = "regular", ["address"] = "fixture",
+                        { ["status"] = "OK", ["isvalid"] = true, ["is_valid"] = true, ["type"] = "regular", ["address"] = "fixture",
+                          ["block_header"] = new JObject { ["height"] = 0, ["hash"] = genesis },
                           ["difficulty"] = "100", ["algorithm"] = XelisAlgorithm, ["topoheight"] = 1,
                           ["template"] = new string('0', 256), ["miner_work"] = new string('a', 224) }, ["error"] = null }.ToString(Formatting.None));
                     var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {response.Length}\r\nConnection: close\r\n\r\n");
@@ -1457,6 +1817,18 @@ public class PoolFamilyAssignmentTests : TestBase
             }
             catch(OperationCanceledException) when(stop.IsCancellationRequested) { }
         }
-        public async ValueTask DisposeAsync() { stop.Cancel(); listener.Stop(); await serve.WaitAsync(Timeout); stop.Dispose(); }
+        public async ValueTask DisposeAsync()
+        {
+            // Every pending operation observes stop.Token. Closing the listener
+            // before accept observes cancellation can surface a SocketException
+            // instead. Join first; still release the socket on timeout or fault.
+            stop.Cancel();
+            try { await serve.WaitAsync(Timeout); }
+            finally
+            {
+                listener.Stop();
+                stop.Dispose();
+            }
+        }
     }
 }

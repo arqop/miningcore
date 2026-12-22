@@ -17,9 +17,14 @@ on:
         type: boolean
         default: false
   push:
-    branches: [ develop, main ]
+    branches: [ master, dev, ravencoin-rollback ]
   pull_request:
-    branches: [ develop, main ]
+    branches: [ master, dev, ravencoin-rollback ]
+
+# Cancel superseded PR runs. Pushes and manual runs each get their own group.
+concurrency:
+  group: dotnet-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Advance this published servicing SDK in all three workflows together.
 env:
@@ -55,28 +60,6 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
 
-    - name: Validate administrative API documentation
-      shell: bash
-      run: bash scripts/release/test-admin-api-docs.sh
-
-    - name: Validate wallet-backup documentation
-      shell: bash
-      run: bash scripts/release/test-wallet-backup-docs.sh
-
-    # Keep one mandatory shell matrix; minimal release containers may still skip
-    # optional shells, but this lane must execute all three cleanup consumers.
-    - name: Install documentation shell matrix
-      shell: bash
-      run: |
-        sudo apt-get -o Acquire::Retries=3 update
-        sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends bash dash zsh
-
-    - name: Validate release installation documentation
-      shell: bash
-      env:
-        MININGCORE_REQUIRE_SHELL_MATRIX: '1'
-      run: bash scripts/release/test-release-install-docs.sh
-
     - name: Check generated PPS arithmetic migration
       run: python3 scripts/release/sync-pps-arithmetic-migration.py --check
 
@@ -96,10 +79,6 @@ jobs:
 
     - name: Test fail-closed payout pause pre-start check
       run: python3 scripts/release/test-payout-pause-support.py
-
-    - name: Validate documentation links
-      shell: bash
-      run: python3 scripts/release/test-doc-links.py
 
     - name: Test published PKCS dependency validation
       run: python3 scripts/release/test-published-pkcs.py
@@ -124,9 +103,11 @@ jobs:
       shell: bash
       run: python3 scripts/release/test-stratum-diagnostic-sources.py
 
-    - name: Test Bash and PowerShell configuration diagnostic snapshot helpers
-      shell: bash
-      run: python3 scripts/release/test-config-diagnostics-snapshot.py
+    - name: Verify Zano bridge shutdown and GPU evidence checks without hardware
+      run: |
+        timeout 30 python3 -B scripts/test-lab/test-zano-rigel.py
+        python3 -B scripts/test-lab/verify-zano-gpu.py --self-test
+        python3 -B scripts/test-lab/test-zano-qualification.py
 
     - name: Test Linux native build failure propagation
       shell: bash
@@ -147,6 +128,7 @@ jobs:
         scripts/release/audit-source-build-warnings.sh
         scripts/release/linux-release-targets.sh
         scripts/release/package-linux-x64.sh
+        scripts/release/read-release-version-pattern.sh
         packaging/systemd/configure-postgresql-ordering.sh
         scripts/release/test-systemd-postgresql-ordering.sh
         scripts/release/test-systemd-postgresql-ordering-integration.sh
@@ -201,10 +183,6 @@ jobs:
         shellcheck scripts/release/test-ubuntu-apphost-discovery.sh
         python3 scripts/release/test-apphost-discovery-fixtures.py
 
-    - name: Test Linux release package target contract
-      shell: bash
-      run: bash scripts/release/test-linux-package-targets.sh
-
     - name: Lint Linux release image-pin scripts
       shell: bash
       run: >-
@@ -252,24 +230,7 @@ jobs:
         echo "MININGCORE_TEST_POSTGRES_BIN=${pg_bin}" >> "$GITHUB_ENV"
 
     - name: Install pinned Bitcoin Core regtest dependency
-      shell: bash
-      env:
-        BITCOIN_CORE_VERSION: 28.1
-        BITCOIN_CORE_SHA256: 07f77afd326639145b9ba9562912b2ad2ccec47b8a305bd075b4f4cb127b7ed7
-      run: |
-        set -euo pipefail
-
-        archive="bitcoin-${BITCOIN_CORE_VERSION}-x86_64-linux-gnu.tar.gz"
-        archive_path="$RUNNER_TEMP/$archive"
-        install_root="$RUNNER_TEMP/bitcoin-${BITCOIN_CORE_VERSION}"
-
-        curl --fail --location --retry 3 --output "$archive_path" \
-          "https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_CORE_VERSION}/$archive"
-        echo "$BITCOIN_CORE_SHA256  $archive_path" | sha256sum --check --strict
-        tar -xzf "$archive_path" -C "$RUNNER_TEMP"
-        test -x "$install_root/bin/bitcoind"
-
-        echo "MININGCORE_TEST_BITCOIND=$install_root/bin/bitcoind" >> "$GITHUB_ENV"
+      run: bash scripts/release/install-bitcoin-core-regtest.sh
 
     - name: Install pinned Bitcoin BLAKE2b Knots regtest dependency
       shell: bash
@@ -358,6 +319,7 @@ jobs:
     - name: Build
       shell: bash
       env:
+        MININGCORE_NATIVE_PARALLEL: '1'
         DOTNET_CLI_UI_LANGUAGE: en
         LC_ALL: C
       run: |
@@ -480,6 +442,9 @@ jobs:
         tar -xzf "$xelis_root/archive.tar.gz" -C "$xelis_root"
         echo "MININGCORE_TEST_XELISD=$xelis_root/x86_64-unknown-linux-gnu/xelis_daemon" >> "$GITHUB_ENV"
 
+    - name: Verify journal recovery on physically copied socket-only ledgers
+      run: python3 scripts/test-lab/test-recovery-socket-copy.py src/Miningcore/bin/Debug/net10.0/Miningcore.dll
+
     - name: Verify SMTP TLS fail-closed transport
       shell: bash
       run: >-
@@ -494,14 +459,130 @@ jobs:
         LD_LIBRARY_PATH: ${{ github.workspace }}/src/Miningcore/bin/Debug/net10.0:${{ github.workspace }}/src/Miningcore.Tests/bin/Debug/net10.0
         MININGCORE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests
       run: |
+        filter=$(python3 scripts/release/linux-payout-tests.py --exclude)
         dotnet test --logger:"console;verbosity=detailed" --logger:"trx;LogFileName=linux-full.trx" \
-          --results-directory "$GITHUB_WORKSPACE/build/ci-tests" --no-build --verbosity normal src
+          --results-directory "$GITHUB_WORKSPACE/build/ci-tests" --no-build --verbosity normal \
+          --filter "$filter" src
         python3 scripts/release/test-native-family-evidence.py --self-test "$GITHUB_WORKSPACE/build/ci-tests/linux-full.trx"
 
     - name: Report captured floating-point diagnostics
       if: ${{ always() && steps.linux_full_suite.outcome != 'skipped' }}
       timeout-minutes: 1
       run: python3 -B scripts/release/report-floating-point-diagnostics.py "$GITHUB_WORKSPACE/build/ci-tests/linux-full.trx"
+
+  payout-soak:
+    name: Linux payout pause soak
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: miningcore
+          POSTGRES_PASSWORD: miningcore-test
+          POSTGRES_DB: miningcore_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U miningcore -d miningcore_tests"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+
+    - name: Install build and relay dependencies
+      run: |
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo apt-get -o Acquire::Retries=3 install -y \
+          cmake ninja-build build-essential libssl-dev pkg-config \
+          libboost-all-dev libsodium-dev libzmq3-dev libgmp-dev
+
+    - name: Install pinned Bitcoin Core regtest dependency
+      run: bash scripts/release/install-bitcoin-core-regtest.sh
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: ${{ env.CI_DOTNET_SDK }}
+
+    - name: Run payout soak, capacity and recovery tests
+      id: payout_soak
+      shell: bash
+      env:
+        MININGCORE_NATIVE_PARALLEL: '1'
+        LD_LIBRARY_PATH: ${{ github.workspace }}/src/Miningcore/bin/Debug/net10.0
+        MININGCORE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests
+      run: |
+        results="$GITHUB_WORKSPACE/build/ci-tests"
+        filter=$(python3 scripts/release/linux-payout-tests.py --include)
+        dotnet test src/Miningcore.Tests/Miningcore.Tests.csproj \
+          --filter "$filter" \
+          --logger "console;verbosity=detailed" --logger "trx;LogFileName=payout-soak.trx" \
+          --results-directory "$results"
+
+        python3 scripts/release/linux-payout-tests.py --verify "$results/payout-soak.trx"
+
+    - name: Preserve payout soak result
+      if: ${{ !cancelled() && steps.payout_soak.outcome != 'skipped' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: payout-soak-test-results
+        path: build/ci-tests/payout-soak.trx
+        retention-days: 7
+
+  docs-and-packaging:
+    name: Validate Linux documentation and packaging
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+
+    - name: Validate administrative API documentation
+      shell: bash
+      run: bash scripts/release/test-admin-api-docs.sh
+
+    - name: Validate wallet-backup documentation
+      shell: bash
+      run: bash scripts/release/test-wallet-backup-docs.sh
+
+    # Keep one mandatory shell matrix; minimal release containers may still skip
+    # optional shells, but this lane must execute all three cleanup consumers.
+    - name: Install documentation shell matrix
+      shell: bash
+      run: |
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends bash dash zsh cmark-gfm
+
+    - name: Validate release installation documentation
+      shell: bash
+      env:
+        MININGCORE_REQUIRE_SHELL_MATRIX: '1'
+      run: bash scripts/release/test-release-install-docs.sh
+
+    - name: Validate documentation links
+      shell: bash
+      run: python3 scripts/release/test-doc-links.py
+
+    - name: Test Bash and PowerShell configuration diagnostic snapshot helpers
+      shell: bash
+      run: python3 scripts/release/test-config-diagnostics-snapshot.py
+
+    - name: Test Linux release package target contract
+      shell: bash
+      run: bash scripts/release/test-linux-package-targets.sh
 
   pps-postgres-compatibility:
     name: PPS schema on PostgreSQL ${{ matrix.postgres }}
@@ -543,10 +624,72 @@ jobs:
         dotnet test src/Miningcore.Tests/Miningcore.Tests.csproj
         -p:MiningcoreStratumListenerSmoke=true
         --filter "FullyQualifiedName~PpsArithmeticSchema|FullyQualifiedName~ShareAccountingIntegrationTests|FullyQualifiedName~PayoutOwnershipRecoveryIntegrationTests"
+    - name: Install ZeroMQ for the authenticated custodial relay test
+      run: |
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libzmq3-dev
+    - name: Verify custodial settlement and journal terms on this PostgreSQL major
+      env:
+        MININGCORE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests
+      run: |
+        dotnet test src/Miningcore.Tests/Miningcore.Tests.csproj --no-build --no-restore \
+          --filter FullyQualifiedName~CustodialPolicy_ \
+          --logger 'trx;LogFileName=custodial.trx' --results-directory build/test-lab
+        python3 - <<'PY'
+        import xml.etree.ElementTree as ET
+        rows = ET.parse('build/test-lab/custodial.trx').findall('.//{*}UnitTestResult')
+        expected = {
+            'CustodialPolicy_PendingTransitionSurvivesRestart',
+            'CustodialPolicy_RetryCannotStrandEarlierWinner',
+            'CustodialPolicy_LateSharedCreditBlocksWallet',
+            'CustodialPolicy_ProducerJournalRoundTrip',
+            'CustodialPolicy_RecoveryIsolatesForeignRoutes',
+            'CustodialPolicy_ForeignMergedStampHoldsOnlyDependentRewards',
+            'CustodialPolicy_ValidatesIndexAndPaidHistory',
+            'CustodialPolicy_ExampleRelayPreservesDisputes',
+            'CustodialPolicy_RelayFailureIsolation',
+            'CustodialPolicy_RelayReviewAndPublicHistory',
+            'CustodialPolicy_SharedHistoryUsesBothBounds',
+            'CustodialPolicy_DuplicateHeightCannotPayTwice',
+            'CustodialPolicy_RecoveryRejectsUnknownAndChangedTermsBeforeWriting',
+            'CustodialPolicy_MergedPairBindsBothSidesAndWallet',
+        }
+        if not expected.issubset({r.get('testName') for r in rows}) or any(r.get('outcome') != 'Passed' for r in rows):
+            raise SystemExit('Custodial settlement and recovery tests must execute and pass without skips')
+        PY
+    - name: Verify socket-bound journal recovery on this PostgreSQL major
+      env:
+        SERVICE_ID: ${{ job.services.postgres.id }}
+        MININGCORE_TEST_POSTGRES_BIN: /usr/lib/postgresql/${{ matrix.postgres }}/bin
+      run: |
+        export MININGCORE_SOCKET_TEST_IMAGE="$(docker inspect --format '{{.Image}}' "$SERVICE_ID")"
+        test -n "$MININGCORE_SOCKET_TEST_IMAGE"
+        python3 scripts/test-lab/test-recovery-socket-copy.py src/Miningcore/bin/Debug/net10.0/Miningcore.dll
+
     - name: Verify restricted operator provisioning on this PostgreSQL major
       env:
         POSTGRES_MAJOR: ${{ matrix.postgres }}
       run: bash scripts/test-lab/test-operator-schema-matrix.sh "$POSTGRES_MAJOR"
+    - name: Verify restored merged reward settlement on this PostgreSQL major
+      env:
+        MININGCORE_ROUTE_TEST_SERVICE: ${{ job.services.postgres.id }}
+        MININGCORE_TEST_POSTGRES_BIN: /usr/lib/postgresql/${{ matrix.postgres }}/bin
+        MININGCORE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests
+      run: |
+        set -euo pipefail
+        mkdir -p build/test-lab
+        python3 scripts/test-lab/test-merged-route-restore.py | tee build/test-lab/merged-route-restore.log
+        export MININGCORE_TEST_RESTORED_DATABASE
+        MININGCORE_TEST_RESTORED_DATABASE=$(tail -1 build/test-lab/merged-route-restore.log)
+        [[ "$MININGCORE_TEST_RESTORED_DATABASE" =~ ^route_[0-9a-f]{32}$ ]]
+        dotnet test src/Miningcore.Tests/Miningcore.Tests.csproj --no-build --no-restore --filter FullyQualifiedName~MergedEntitlement_UsesRecordedPolicy \
+          --logger 'trx;LogFileName=restored.trx' --results-directory build/test-lab
+        python3 - <<'PY'
+        import xml.etree.ElementTree as ET
+        rows = ET.parse('build/test-lab/restored.trx').findall('.//{*}UnitTestResult')
+        if [(r.get('testName'), r.get('outcome')) for r in rows] != [('MergedEntitlement_UsesRecordedPolicy', 'Passed')]:
+            raise SystemExit('Restored payout test must execute and pass without a skip')
+        PY
     - name: Test non-superuser wallet-control owners
       env:
         MININGCORE_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=miningcore;Password=miningcore-test;Database=miningcore_tests
@@ -871,7 +1014,12 @@ jobs:
         if(!(Test-Path 'build\windows-x64\libodocrypt.dll' -PathType Leaf)) {
           throw 'Published Windows build is missing the source-built Odocrypt runtime'
         }
-        .\build\windows-x64\Miningcore.exe --version
+        $identity = .\build\windows-x64\Miningcore.exe --version
+        if ($LASTEXITCODE -ne 0 -or !$env:GitVersion_FullSemVer -or
+            $identity[-1] -cne "$env:GitVersion_FullSemVer [$(git rev-parse HEAD)]") {
+          throw "Published Windows build does not report the computed version and checked-out commit: $identity"
+        }
+        $identity
 
     - name: Verify published Windows dependencies and selected runtimes
       shell: pwsh

@@ -58,27 +58,32 @@ public class ConcealPool : PoolBase
         if(string.IsNullOrEmpty(loginRequest?.Login))
             throw new StratumException(StratumError.MinusOne, "missing login");
 
+        var agent = loginRequest.UserAgent?.Trim();
+        var staticDiff = GetStaticDiffFromPassparts(loginRequest.Password?.Split(PasswordControlVarsSeparator));
+        if(!await AdmitDifficultyRequestCoreAsync(connection, request,
+            loginRequestsDifficulty: staticDiff.HasValue || WorkerContextBase.IsNicehashAgent(agent)))
+            return;
+
         // extract worker/miner/paymentid
         var split = loginRequest.Login.Split('.');
-        context.Miner = split[0].Trim();
-        context.Worker = split.Length > 1 ? split[1].Trim() : null;
-        context.UserAgent = loginRequest.UserAgent?.Trim();
+        var miner = split[0].Trim();
+        var worker = split.Length > 1 ? split[1].Trim() : null;
 
-        var addressToValidate = context.Miner;
+        var addressToValidate = miner;
 
         // extract paymentid
-        var index = context.Miner.IndexOf('#');
+        var index = miner.IndexOf('#');
         if(index != -1)
         {
-            var paymentId = context.Miner[(index + 1)..].Trim();
+            var paymentId = miner[(index + 1)..].Trim();
 
             // validate
             if(!string.IsNullOrEmpty(paymentId) && paymentId.Length != ConcealConstants.PaymentIdHexLength)
                 throw new StratumException(StratumError.MinusOne, "invalid payment id");
 
             // re-append to address
-            addressToValidate = context.Miner[..index].Trim();
-            context.Miner = addressToValidate + PayoutConstants.PayoutInfoSeperator + paymentId;
+            addressToValidate = miner[..index].Trim();
+            miner = addressToValidate + PayoutConstants.PayoutInfoSeperator + paymentId;
         }
 
         // validate login
@@ -86,9 +91,7 @@ public class ConcealPool : PoolBase
 
         if(result)
         {
-            // extract control vars from password
-            var passParts = loginRequest.Password?.Split(PasswordControlVarsSeparator);
-            var staticDiff = GetStaticDiffFromPassparts(passParts);
+            context.UserAgent = agent;
 
             // Nicehash support
             var nicehashDiff = await GetNicehashStaticMinDiff(context, manager.Coin.Name, manager.Coin.GetAlgorithmName(), ct);
@@ -111,6 +114,9 @@ public class ConcealPool : PoolBase
             {
                 assignmentGate.Activate();
                 ct.ThrowIfCancellationRequested();
+                if(connection.IsDisconnectRequested)
+                    return;
+
                 // Static diff
                 if(staticDiff.HasValue && Cryptonote.CryptonoteDifficulty.TryApplyStaticHint(context, staticDiff.Value, logger))
                 {
@@ -118,14 +124,15 @@ public class ConcealPool : PoolBase
                     logger.Info(() => $"[{connection.ConnectionId}] Static difficulty set to {context.Difficulty}");
                 }
 
-                // respond
+                // Advertise readiness before selecting the template. A concurrent
+                // sweep then waits for the login response under the same gate.
+                context.IsSubscribed = true;
+                context.AuthorizeIdentity(miner, worker);
                 var loginResponse = new ConcealLoginResponse
                 {
                     Id = connection.ConnectionId,
-                    Job = CreateWorkerJob(connection)
+                    Job = CreateWorkerJob(connection) ?? throw new InvalidOperationException("No job available for login")
                 };
-
-                context.IsSubscribed = context.IsAuthorized = true;
 
                 // Nicehash's stupid validator insists on "error" property present
                 // in successful responses which is a violation of the JSON-RPC spec
@@ -153,10 +160,12 @@ public class ConcealPool : PoolBase
 
         else
         {
-            context.IsSubscribed = context.IsAuthorized = false;
+            if(!await SetWorkerUnauthorizedAsync(connection, ct))
+                return;
+            context.IsSubscribed = false;
             await connection.RespondErrorAsync(StratumError.MinusOne, "invalid login", request.Id);
 
-            if(clusterConfig?.Banning?.BanOnLoginFailure is null or true)
+            if(TryClaimLoginFailureDisconnect(connection, ct))
             {
                 if(BanClient(connection, loginFailureBanTimeout))
                     logger.Info(() => $"[{connection.ConnectionId}] Banning unauthorized worker (identity withheld) for {loginFailureBanTimeout.TotalSeconds} sec");
@@ -168,6 +177,7 @@ public class ConcealPool : PoolBase
 
     private async Task OnGetJobAsync(StratumConnection connection, Timestamped<JsonRpcRequest> tsRequest, CancellationToken ct)
     {
+        var issuingWork = false;
         var assignmentGate = await EnterAssignmentAsync(connection, ct);
         try
         {
@@ -185,7 +195,13 @@ public class ConcealPool : PoolBase
             if(connection.ConnectionId != getJobRequest?.WorkerId || !context.IsAuthorized)
                 throw new StratumException(StratumError.MinusOne, "unauthorized");
 
+            issuingWork = true;
             var job = CreateWorkerJob(connection);
+            if(job == null)
+            {
+                await connection.RespondErrorAsync(StratumError.MinusOne, "work temporarily unavailable", request.Id);
+                return;
+            }
 
             // Nicehash's stupid validator insists on "error" property present
             // in successful responses which is a violation of the JSON-RPC spec
@@ -201,7 +217,7 @@ public class ConcealPool : PoolBase
             // respond
             await connection.RespondAsync(response);
         }
-        catch(Exception ex)
+        catch(Exception ex) when(issuingWork || ex is not StratumException)
         {
             FailAssignmentPublication(connection, ex, ct);
             throw;
@@ -211,16 +227,22 @@ public class ConcealPool : PoolBase
 
     private ConcealJobParams CreateWorkerJob(StratumConnection connection)
     {
+        var source = manager.GetJobForStratum();
+        if(source == null)
+            return null;
+        connection.Context.ApplyPendingDifficultyForJob(source);
+        return PrepareWorkerJob(connection, source);
+    }
+
+    private ConcealJobParams PrepareWorkerJob(StratumConnection connection, ConcealJob source)
+    {
         var context = connection.ContextAs<ConcealWorkerContext>();
-        context.ApplyPendingDifficulty();
-        WarnAboveCandidateTarget(connection);
         var job = new ConcealWorkerJob(NextJobId(), context.Difficulty);
 
-        manager.PrepareWorkerJob(job, out var blob, out var target);
+        source.PrepareWorkerJob(job, out var blob, out var target);
 
-        // should never happen
         if(string.IsNullOrEmpty(blob) || string.IsNullOrEmpty(target))
-            return null;
+            throw new InvalidOperationException("Failed to prepare Conceal work");
 
         var result = new ConcealJobParams
         {
@@ -346,7 +368,8 @@ public class ConcealPool : PoolBase
         {
             // send job
             var job = CreateWorkerJob(connection);
-            await connection.NotifyAsync(ConcealStratumMethods.JobNotify, job);
+            if(job != null)
+                await connection.NotifyAsync(ConcealStratumMethods.JobNotify, job);
         }));
     }
 
@@ -413,9 +436,10 @@ public class ConcealPool : PoolBase
     protected override async Task OnRequestAsync(StratumConnection connection,
         Timestamped<JsonRpcRequest> tsRequest, CancellationToken ct)
     {
-        if(!await AdmitDifficultyRequestAsync(connection, tsRequest.Value))
+        if(tsRequest.Value.Method != ConcealStratumMethods.Login && !await AdmitDifficultyRequestAsync(connection, tsRequest.Value))
             return;
 
+        var responseSequence = connection.ResponseSequence;
         var request = tsRequest.Value;
         var context = connection.ContextAs<ConcealWorkerContext>();
 
@@ -467,7 +491,8 @@ public class ConcealPool : PoolBase
 
         catch(StratumException ex)
         {
-            await connection.RespondErrorAsync(ex.Code, ex.Message, request.Id, false);
+            await HandleRequestDenialAsync(connection, responseSequence, request.Id, ex,
+                revokeAuthorization: request.Method == ConcealStratumMethods.Login, ct: ct);
         }
     }
 
@@ -488,16 +513,11 @@ public class ConcealPool : PoolBase
 
     public override double ShareMultiplier => 1;
 
-    protected override async Task OnVarDiffUpdateAsync(StratumConnection connection, double newDiff, CancellationToken ct)
+    private protected override async Task RetargetWorkerAsync(StratumConnection connection, bool idle, CancellationToken ct)
     {
-        await base.OnVarDiffUpdateAsync(connection, newDiff, ct);
-
-        if(connection.Context.ApplyPendingDifficulty())
-        {
-            // re-send job
-            var job = CreateWorkerJob(connection);
-            await connection.NotifyAsync(ConcealStratumMethods.JobNotify, job);
-        }
+        var source = manager.GetJobForStratum();
+        if(TryRetargetForJob(connection, source, idle, ct))
+            await connection.NotifyAsync(ConcealStratumMethods.JobNotify, PrepareWorkerJob(connection, source));
     }
 
     #endregion // Overrides

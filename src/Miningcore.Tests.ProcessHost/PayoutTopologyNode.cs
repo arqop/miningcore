@@ -23,7 +23,7 @@ using Prometheus;
 // RPC execution use the production services and real PostgreSQL/Bitcoin wallets.
 internal static class PayoutTopologyNode
 {
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(bool observeWalletReturn)
     {
         var config = JsonConvert.DeserializeObject<ClusterConfig>(
             Environment.GetEnvironmentVariable("MININGCORE_TEST_CLUSTER"));
@@ -32,13 +32,14 @@ internal static class PayoutTopologyNode
         await using var core = coreBuilder.Build();
         var templates = CoinTemplateLoader.Load(core, new[] { Path.Combine(AppContext.BaseDirectory, "coins.json") });
         Miningcore.Program.AssignPoolTemplates(config.Pools, templates);
+        OrdinaryRewardPolicy.Install(config);
         var database = new PgConnectionFactory(Environment.GetEnvironmentVariable("MININGCORE_TEST_POSTGRES"));
         var mapper = AutoMapperFactory.CreateMapper();
         var blocks = new BlockRepository(mapper);
         var shares = new ShareRepository(mapper);
         var balances = new BalanceRepository(mapper);
         var bus = new MessageBus();
-        var probe = new Probe();
+        var probe = new Probe(observeWalletReturn);
         var payouts = new ContainerBuilder();
         payouts.Register(_ => new ObservedHandler(core, database, probe)).As<IPayoutHandler>()
             .WithMetadata(nameof(CoinFamilyAttribute.SupportedFamilies), new[] { CoinFamily.Bitcoin });
@@ -77,6 +78,12 @@ internal static class PayoutTopologyNode
         {
             while(await Console.In.ReadLineAsync(deadline.Token) is { } command && command != "stop")
             {
+                if(command == "release-handler" && probe.ReleaseHandler != null)
+                {
+                    probe.ReleaseHandler.TrySetResult();
+                    Console.WriteLine("LAB released");
+                    continue;
+                }
                 if(command != "state") throw new InvalidOperationException("Unknown lab command");
                 await using var metrics = new MemoryStream();
                 await registry.CollectAndExportAsTextAsync(metrics);
@@ -84,6 +91,7 @@ internal static class PayoutTopologyNode
                 {
                     processor = Miningcore.Program.ShouldRunPaymentProcessor(config),
                     cycles = Volatile.Read(ref probe.Cycles),
+                    walletReturned = Volatile.Read(ref probe.WalletReturned),
                     heartbeats = Volatile.Read(ref probe.Heartbeats),
                     metrics = System.Text.Encoding.UTF8.GetString(metrics.ToArray()),
                 }));
@@ -91,13 +99,21 @@ internal static class PayoutTopologyNode
         }
         finally
         {
+            probe.ReleaseHandler?.TrySetResult(); // Also release on test failure, EOF or stop.
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await host.StopAsync(stop.Token);
         }
         return 0;
     }
 
-    private sealed class Probe { public int Cycles; public int Heartbeats; }
+    private sealed class Probe(bool observeWalletReturn)
+    {
+        public int Cycles;
+        public int Heartbeats;
+        public bool WalletReturned;
+        public readonly TaskCompletionSource ReleaseHandler = observeWalletReturn ?
+            new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
+    }
 
     private sealed class ObservedHandler(IComponentContext core, PgConnectionFactory database, Probe probe) :
         BitcoinPayoutHandler(core, database, AutoMapperFactory.CreateMapper(),
@@ -105,6 +121,16 @@ internal static class PayoutTopologyNode
             new BalanceRepository(AutoMapperFactory.CreateMapper()), new PaymentRepository(AutoMapperFactory.CreateMapper()),
             new StandardClock(), new MessageBus(), new ActiveBlockGracePeriodTracker())
     {
+        public override async Task PayoutAsync(IMiningPool pool, Miningcore.Persistence.Model.Balance[] balances, CancellationToken ct)
+        {
+            await base.PayoutAsync(pool, balances, ct);
+            if(probe.ReleaseHandler == null) return;
+            // Only the observer process holds this boundary: the real handler has returned
+            // but the real manager cannot call finish_batch until this override returns.
+            Volatile.Write(ref probe.WalletReturned, true);
+            await probe.ReleaseHandler.Task.WaitAsync(ct);
+        }
+
         public override async Task ConfigureAsync(ClusterConfig cluster, PoolConfig pool, CancellationToken ct)
         {
             await base.ConfigureAsync(cluster, pool, ct);
@@ -112,7 +138,7 @@ internal static class PayoutTopologyNode
         }
     }
 
-    private sealed class ConfiguredPool(PoolConfig config) : IMiningPool
+    internal sealed class ConfiguredPool(PoolConfig config) : IMiningPool
     {
         public PoolConfig Config => config;
         public PoolStats PoolStats { get; } = new();

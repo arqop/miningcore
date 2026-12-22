@@ -51,6 +51,8 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
         return false;
     }
 
+    protected override ValueTask<bool> CanIssueWorkAsync(CancellationToken ct) =>
+        manager is MergedMiningBitcoinJobManager merged ? merged.MergedIntakeReadyAsync(ct) : base.CanIssueWorkAsync(ct);
     public override async Task RunAsync(CancellationToken ct)
     {
         try

@@ -35,8 +35,9 @@ candidate exceptions, including inherited custom validators.
 | Warthog legacy SHA256d candidates | conservative ceiling of 1 | Legacy admission has a different hash domain from share scoring; unit credit avoids assigning a Janus-score ceiling to a SHA256d exception |
 
 ProgPoW's difficulty-one numerators are **not all equal**. In particular, the
-Ravencoin/Telestai numerator differs from Firo's. The policy follows the concrete
-production validator, including Kiiro and Realichain's use of Firo's numerator.
+Ravencoin/Telestai numerator differs from Firo's. After RC.3 the advertised
+target, maximum assignable difficulty and share score use the same concrete
+job's numerator, including Kiiro and Realichain's use of Firo's numerator.
 Kaspa's displayed network difficulty is in another unit system; multiplying that
 number by the share multiplier would leave a large excess-credit allowance.
 
@@ -60,7 +61,9 @@ it does not claim that every historical Janus epoch has a new linear hash-rate m
 All families use the shared endpoint initialization, deferred VarDiff and worker
 assignment gate. All 15 affected handlers read static password and NiceHash hints. Nexa and
 Satoshicash additionally implement `mining.suggest_difficulty`; Equihash implements
-`mining.suggest_target`. None implements BIP310
+`mining.suggest_target`. Target suggestions use the same per-connection difficulty
+request budget as difficulty hints. A rate-limit refusal is not a retarget:
+keep mining the last assignment and wait before retrying. None implements BIP310
 `minimum-difficulty` configure negotiation; Bitcoin's negotiation remains separate.
 Those explicit constraints keep their existing eligibility and representability
 rules. Difficulty validation, short-target quantization, monotonic grace timing,
@@ -73,6 +76,14 @@ Endpoint dynamic seeds are bounded before the connection is published. Embedded
 target protocols (CryptoNote, Conceal, Beam, Ergo, Alephium, Zano and Ethereum V1) apply compatible
 changes before snapshot construction and target projection. Other protocols keep
 their existing difficulty-before-job publication boundary.
+
+On Alephium, CryptoNote, Conceal and Zano the worker picks one published
+template under its assignment gate. The same template supplies the VarDiff
+limit, encoded work and retained credit identity, even if the manager advances
+during calculation or native blob preparation. A later assignment samples
+again. This does not extend stale-job acceptance: CryptoNote, Conceal and
+Zano still check the submitting job against the current template. Alephium
+continues to retain a bounded set of worker jobs across chain pairs.
 
 Automatic bounds honor configured minima, any existing protocol/device minima,
 and integer target requirements. An empty range pauses retargeting and emits a warning/telemetry;

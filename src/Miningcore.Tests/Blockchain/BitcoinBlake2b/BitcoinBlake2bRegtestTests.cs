@@ -50,6 +50,11 @@ internal sealed class BitcoinBlake2bIntegrationFactAttribute : FactAttribute
 public class BitcoinBlake2bRegtestTests : TestBase
 {
     [BitcoinBlake2bIntegrationFact]
+    public Task SingleNodeKnots_DisablesPeerDiscoveryAcrossGracefulRestart() =>
+        BitcoinPayoutHandlerRegtestTests.AssertSingleNodeIsolationAsync(
+            Environment.GetEnvironmentVariable(BitcoinBlake2bIntegrationFactAttribute.BinaryEnvironmentVariable));
+
+    [BitcoinBlake2bIntegrationFact]
     public Task HeaderV2_AllPayoutSchemes_SubmitAcceptedCustodialBlocks() => ExerciseAsync(false);
 
     [BitcoinBlake2bLedgerIntegrationFact]
@@ -286,7 +291,11 @@ public class BitcoinBlake2bRegtestTests : TestBase
                             LastShareTimestamp = -System.TimeSpan.TicksPerSecond, LastRetargetTimestamp = -10 * System.TimeSpan.TicksPerSecond };
                         // The proof is real and accounting completes first; remove
                         // current work only when the subsequent VarDiff publishes.
-                        wire.BeforeCreateJob = () => manager.ClearCurrentJob();
+                        wire.BeforeVarDiffPublication = () =>
+                        {
+                            manager.ClearCurrentJob();
+                            return Task.CompletedTask;
+                        };
                         var valid = context.Stats.ValidShares;
                         var invalid = context.Stats.InvalidShares;
                         var responses = worker.ResponseSequence;

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Miningcore.Blockchain.Bitcoin;
+using Miningcore.Blockchain.Zano;
 using Miningcore.Configuration;
 using Miningcore.Mining;
 using Miningcore.Tests.Util;
@@ -19,6 +20,28 @@ public class CandidatePolicyHardeningTests
         internal int Reads;
         internal double Target = 10;
         public double CandidateDifficulty { get { System.Threading.Interlocked.Increment(ref Reads); return Target; } }
+    }
+
+    [Fact]
+    public void RepeatedSubscriptionReconcilesOnlyTheActiveIdentityAndDeviceFloor()
+    {
+        var worker = new WorkerContextBase();
+        worker.Init(32, new VarDiffConfig { MinDiff = 32 }, new MockMasterClock());
+        worker.AuthorizeIdentity("miner", "first");
+        worker.CompleteSubscriptionDifficulty(96);
+        worker.IsSubscribed = true;
+        Assert.False(worker.TryApplyPasswordDifficulty(64));
+        Assert.Equal(96d, worker.Difficulty);
+        worker.CompleteSubscriptionDifficulty(16);
+        Assert.Equal(64d, worker.Difficulty);
+        worker.AuthorizeIdentity("miner", "second");
+        worker.CompleteSubscriptionDifficulty(16);
+        Assert.Equal(16d, worker.Difficulty);
+        Assert.True(worker.TryApplyPasswordDifficulty(64));
+        worker.SetDifficulty(48, DifficultyOrigin.Device);
+        Assert.False(worker.TryApplyPasswordDifficulty(24));
+        worker.CompleteSubscriptionDifficulty(8);
+        Assert.Equal(48d, worker.Difficulty);
     }
 
     [Fact]
@@ -150,7 +173,12 @@ public class CandidatePolicyHardeningTests
                     MethodBase called;
                     try { called = method.Module.ResolveMethod(BitConverter.ToInt32(il, i), type.GetGenericArguments(), method.GetGenericArguments()); }
                     catch(ArgumentException) { called = null; }
-                    if(called?.DeclaringType == typeof(WorkerContextBase) && called.Name is "ValidateShareDifficulty" or "TryValidateShareDifficulty")
+                    // Track both sides of Zano's receipt-window adapter. It must not
+                    // hide a new job validator from the candidate-policy inventory.
+                    if((called?.DeclaringType == typeof(WorkerContextBase) &&
+                        called.Name is "ValidateShareDifficulty" or "TryValidateShareDifficulty" or "ValidateReceivedDifficulty") ||
+                        (called?.DeclaringType == typeof(ZanoWorkerContext) &&
+                         called.Name == nameof(ZanoWorkerContext.ValidateHeaderDifficulty)))
                     {
                         var owner = type;
                         while(owner.IsNested) owner = owner.DeclaringType;
@@ -169,6 +197,8 @@ public class CandidatePolicyHardeningTests
                 };
             }
         }
+        Assert.True(callers.Remove(typeof(ZanoWorkerContext)), "Missing Zano receipt validator");
+        Assert.Contains(typeof(ZanoJob), callers);
         Assert.True(callers.Count >= 27);
         foreach(var caller in callers)
             Assert.True(typeof(ICandidateCreditJob).IsAssignableFrom(caller) || caller == typeof(BitcoinJob) ||

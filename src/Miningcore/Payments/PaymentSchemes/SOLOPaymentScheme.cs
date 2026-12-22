@@ -46,20 +46,25 @@ public class SOLOPaymentScheme : IPayoutScheme
 
             if(amount > 0)
             {
-                logger.Info(() => $"Crediting {address} with {payoutHandler.FormatAmount(amount)} for block {block.BlockHeight}");
+                logger.Info(() => $"Crediting finder (identity withheld) with {payoutHandler.FormatAmount(amount)} for block {block.BlockHeight}");
 
                 await balanceRepo.AddAmountAsync(con, tx, poolConfig.Id, address, amount, $"Reward for block {block.BlockHeight}");
             }
         }
 
         // delete discarded shares
-        if(shareCutOffDate.HasValue)
+        // Legacy Zano shares carry no original scheme. Retain them for
+        // reconciliation rather than deleting them on a new SOLO win (#334).
+        if(shareCutOffDate.HasValue && !block.DeferSoloCleanup && poolConfig.Template is not Miningcore.Configuration.ZanoCoinTemplate)
         {
-            var deleted = await shareRepo.DeleteSharesByMinerThroughAsync(con, tx, poolConfig.Id, block.Miner,
-                shareCutOffDate.Value, ct);
-
-            if(deleted > 0)
-                logger.Info(() => $"Deleted {deleted} discarded shares for {block.Miner}");
+            if(poolConfig.Template is Miningcore.Configuration.BeamCoinTemplate)
+            {
+                // A later uncontested win does not resolve an earlier claim by this miner.
+                await shareRepo.DeleteSettledBeamSoloSharesAsync(con, tx, poolConfig.Id, block.Miner, checked((long)block.BlockHeight), block.Created, ct);
+                return;
+            }
+            var window=block.CleanupWindow ?? SoloCleanupWindow.Capture(poolConfig.Id,block);
+            await shareRepo.DeleteSettledSoloSharesAsync(con,tx,window.PoolId,window.Miner,window.Height,window.Created,ct);
         }
     }
 

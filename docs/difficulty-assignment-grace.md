@@ -98,10 +98,29 @@ identifies work using the actual daemon nonce and solution, and commits duplicat
 only after verification and difficulty validation; ignored submitted extranonces
 cannot distinguish the same proof.
 
-CryptoNote, Conceal and Zano retain their unique worker blobs/extranonces. Their
-assignment map is keyed by **template identity plus extranonce**, since a new
-template can restart its extranonce counter. Registry eviction removes those
-entries. Generic snapshot metadata uses weak keys; active job count and eviction
+CryptoNote and Conceal retain unique worker blobs. Their assignment map is
+keyed by **template identity plus extranonce**, since a new template can restart
+its extranonce counter. Registry eviction removes those entries.
+
+**Zano V1 and V2:** the wire ID is a mining header hash. Polling or changing
+difficulty on the same template does not change it. The internal extranonce
+is not part of that hash. For an identical header the server uses the most
+recent issuance in the worker's bounded job window **at transport receipt**.
+Frames already buffered retain their issuance even if dispatch runs after
+another retarget, eviction or expiry. The template must still be current.
+Publication means successful admission of the work notification or poll reply
+to the connection send queue, not preparation or delivery to the miner.
+After a new target is published, a newly received frame for the same header
+cannot claim the old target, even during grace: the wire carries no generation
+identifier. During grace a proof meeting only a retained previous target
+is rejected as stale (code 21), without invalid-share or ban credit.
+This includes proofs still in transit. Neither proof strength nor
+a miner timestamp picks the assignment. All workers on that template share
+one accepted-nonce set; polling cannot reset it. A new template has its own set.
+Managers request fresh coinbase text for replacement work and check its commitment
+before publishing. See the [temporary Zano SOLO boundary](zano-solo.md).
+
+Generic snapshot metadata uses weak keys; active job count and eviction
 still come from each existing worker registry. Difficulty changes do not renew
 job age, clean-job, authorization or reconnect eligibility.
 
@@ -152,14 +171,15 @@ bounded grace described above.
 Kaspa's numeric compatibility lookup uses inclusive comparison of native source
 IDs and rejects malformed or overflowing submitted IDs without parsing exceptions.
 
-Beam same-input retargets retain the original numeric job ID and resolve that ID
-to the latest assignment. Beam's
-[reference OpenCL miner](https://github.com/BeamMW/beam/blob/master/pow/opencl_pow.cpp)
-parses numeric IDs and ignores repeated inputs; minting a different ID for the
-same input can prevent its stored solutions from being submitted. The stable-ID
-path therefore enforces the latest target and credit, like a header-only protocol.
-Fresh Beam inputs retain their native template ID. Beam candidate submission uses
-the original daemon `BlockTemplate.JobId`.
+Beam assigns a distinct numeric miner-facing ID when it reissues the same input
+at a new target. The socket read that completes a frame retains its Beam job window,
+even with `maxActiveJobs: 1`. A later down-retarget cannot retroactively qualify
+a proof that missed the target at receipt. Recent evicted IDs expire without an
+invalid-share penalty; a never-issued ID is still rejected.
+Candidates still go to the issuing daemon socket with its original `BlockTemplate.JobId`.
+Beam's [reference OpenCL miner](https://github.com/BeamMW/beam/blob/90a8be3ba2bed3e3adac748867658e9381b3f462/pow/opencl_pow.cpp)
+ignores a job update if the input is unchanged. Use a fixed-difficulty port for miners
+that cannot adopt same-input target changes; do not assume every client switches IDs.
 
 Accounting receives the original assignment credit with the existing family
 normalization/multiplier. No database schema, recovery format or relay format
@@ -235,7 +255,7 @@ dotnet test src/Miningcore.Tests/Miningcore.Tests.csproj --no-build --no-restore
 python3 scripts/release/test-native-family-evidence.py --self-test build/test-lab/difficulty-grace.trx
 ```
 
-The TRX guard requires all 90 native/daemon/credit cases exactly once and passed,
+The TRX guard requires all required native, assignment and daemon/credit cases exactly once and passed,
 including the fixed-increase proofs, three canonical grace proofs and six BLAKE2b
 settlement cases and ten concrete Kaspa-family credit vectors. It rejects
 missing, duplicate, skipped or failed results.
@@ -249,12 +269,13 @@ invoked three-minute probe. It sends synthetic immutable inputs, validates real
 BeamHash III GPU solutions through production `BeamJob` and the native verifier,
 requires three accepted ordinary proofs at each of difficulties **8, 32 and 16**,
 and rejects a duplicate of each accepted proof. Stage two retargets the same input
-and numeric ID; stage three issues a fresh input and ID. It does not submit to a
+with a new numeric ID; stage three issues a fresh input and ID. It does not submit to a
 daemon or establish durable accounting/consensus evidence.
 GPU arrivals trigger the production monotonic `VarDiffManager` calculation, with
 bounded lab maximums of 32 then 16, followed by the pending-assignment application.
 The saved JSON identifies that retarget path. The nine captured ordinary proof
-vectors are also replayed against the native verifier in `BeamGpuProofTests`.
+vectors (recorded before same-input reissues had separate IDs) are also replayed
+against the native verifier with the current assignment lookup in `BeamGpuProofTests`.
 
 ```sh
 export LD_LIBRARY_PATH="$PWD/src/Miningcore/bin/Debug/net10.0"

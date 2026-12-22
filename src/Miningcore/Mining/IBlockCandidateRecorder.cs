@@ -10,6 +10,9 @@ namespace Miningcore.Mining;
 public interface IBlockCandidateRecorder
 {
     Task PersistBlockCandidateAsync(Share share);
+    Task<Block> ReserveZanoCandidateAsync(Share share, CancellationToken ct);
+    Task VerifyMergedIntakeAsync(string parent, string auxiliary, bool pps, bool soloPair, CancellationToken ct);
+    Task ReserveMergedCandidatesAsync(Share[] reservations, Share accounting, CancellationToken ct);
     Task<DirectBlockSubmissionPreparation> PersistDirectBlockSubmissionAsync(
         Share share);
     Task CompleteDirectBlockSubmissionPreparationAsync(Share share,
@@ -18,7 +21,7 @@ public interface IBlockCandidateRecorder
         BitcoinDirectSubmissionOutcome outcome, DateTime attemptedAt);
     Task<Block[]> GetDirectBlockSubmissionsForReplayAsync(string poolId,
         long afterId, int pageSize, CancellationToken ct);
-    Task<Block> QuarantineDirectBlockSubmissionAsync(long blockId,
+    Task<Block> QuarantineDirectBlockSubmissionAsync(string poolId, long blockId,
         CancellationToken ct);
     void BeginShutdown();
 }

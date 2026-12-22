@@ -45,6 +45,16 @@ These commands answer five initial questions:
 
 An active process alone does not prove mining or payouts are healthy.
 
+<a id="when-an-rc2-upgrade-stops"></a>
+
+## When an RC upgrade stops
+
+For RC.3 use the [upgrade and soak checklist](upgrade-v0.4.0-rc.3.md).
+For RC.2 use the [RC.2 cutover checklist](upgrade-v0.4.0-rc.2.md).
+A missing or incompatible wallet control is not fixed by the RC.1 migration
+selector. Keep services stopped and verify the database, protocol and grants
+with the separate administrator before retrying.
+
 ## When an RC.1 upgrade stops
 
 Start here if the [RC.1 archive upgrade block](releases.md#upgrade-to-v040-rc1)
@@ -340,8 +350,13 @@ For Bitcoin, the clock starts when the connection is initialized and is refreshe
 submission that reaches the worker-state check, before share validation. A submission dropped
 as too old before that check does not refresh it. Other pool families can record different activity.
 
-Miningcore checks authorized connections during job broadcasts. If at least one listening port
-has VarDiff enabled, it also runs a periodic sweep (`vardiffIdleSweepInterval`, default 30 seconds).
+RC.3 checks authorized connections during job broadcasts. After RC.3, the pool also
+checks initialized connections that are waiting for authorization or for a retry
+after a failed reauthorization. These workers are eligible for idle eviction, not
+for effort queries, job broadcasts or retargeting. If any listening port uses
+VarDiff, the periodic sweep uses `vardiffIdleSweepInterval` (default 30 seconds).
+With only fixed-difficulty ports and a positive timeout, an expiry-only sweep
+runs every 30 seconds, even if no new jobs arrive.
 These are opportunities to check inactivity, not a guaranteed maximum disconnect delay. A sweep
 evicts only when the recorded inactivity **exceeds**
 `clientConnectionTimeout` (seconds); zero disables this check. There is no timer that closes a

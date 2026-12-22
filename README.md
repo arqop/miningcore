@@ -38,6 +38,9 @@ marked as upstream examples and do not install this fork.
 - PostgreSQL-backed shares, blocks, balances, statistics and payment processing.
 - Fail-closed share accounting with bounded queues, an emergency recovery journal and queue metrics.
 - Protected payout ownership and reconciliation for interrupted or uncertain wallet submissions.
+- In RC.2, [database-wide wallet payout pause](docs/emergency-wallet-stop.md) and
+  [durable PPS acknowledgements](docs/share-relays.md) protect different operations:
+  pausing new wallet batches does not stop earning shares or recall an admitted payment.
 - Cluster-wide, exclusive Stratum listener reservation with address-aware safe port reuse.
 - Share relays for advanced distributed pool deployments.
 - REST API and WebSocket notifications, with bearer-authenticated, route-isolated administration
@@ -67,8 +70,8 @@ do not install ARQOP's fork. ARQOP deploys the GitHub Actions image described ab
 > This quick start pins the published `v0.3.0` stable release.
 > The NINJAK1DD upstream stable baseline remains v0.3.0 until that project publishes a newer stable release.
 > For controlled candidate testing, read the
-> [v0.3.0 to v0.4.0-rc.1 upgrade guide](docs/upgrade-v0.4.0-rc.1.md).
-> Select `v0.4.0-rc.1` only if its release page and required assets are available;
+> [RC.3 installation and upgrade checklist](docs/upgrade-v0.4.0-rc.3.md).
+> Select `v0.4.0-rc.3` only if its release page and required assets are available;
 > otherwise use the stable version below. Never substitute an unpublished tag into download commands.
 > To install another published version, select it
 > from the [releases page](https://github.com/NINJAK1DD/miningcore/releases) and substitute that tag
@@ -765,9 +768,11 @@ image. This example uses a fixed Docker bridge gateway, publishes the
 public API, binds the admin and metrics ports to host loopback, and publishes the merged-mining LTC
 Stratum port. Publish every additional port used by your configuration:
 
-The setup block below is for a new container installation. Existing operators should
-follow the [container upgrade guide](docs/upgrade-v0.4.0-rc.1.md#container-upgrades) and retain their configuration,
-service environment and persistent state; do not rerun the new-install downloads over them.
+The setup block below is for a new container installation. For an upgrade, choose
+the **destination version**: [RC.3 candidate cutover](docs/upgrade-v0.4.0-rc.3.md#stage-and-cut-over),
+[RC.2 coordinated rollout](docs/upgrade-v0.4.0-rc.2.md), or
+[RC.1 container upgrade path](docs/upgrade-v0.4.0-rc.1.md#container-upgrades).
+Retain configuration, service environment and persistent state; do not rerun the new-install downloads over them.
 
 ```console
 MININGCORE_IMAGE=ghcr.io/arqop/miningcore:main

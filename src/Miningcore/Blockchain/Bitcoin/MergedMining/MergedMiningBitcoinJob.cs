@@ -14,6 +14,9 @@ namespace Miningcore.Blockchain.Bitcoin.MergedMining;
 
 public class MergedMiningShareResult
 {
+    internal bool PooledAdmissionFailed { get; set; }
+    internal Share ParentReservation { get; set; }
+    internal Share AuxiliaryReservation { get; set; }
     public Share Share { get; init; }
     public string ParentBlockHex { get; init; }
     public string ParentHeaderHex { get; init; }
@@ -59,19 +62,12 @@ public class MergedMiningBitcoinJob : BitcoinJob
     public AuxBlockTemplate QuinaryAuxiliaryBlockTemplate { get; protected set; }
     public double QuinaryAuxiliaryDifficulty { get; private set; }
 
-    public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
-        string jobId, PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig,
-        ClusterConfig cc, IMasterClock clock, IDestination poolAddressDestination,
-        Network network, bool isPoS, double shareMultiplier,
-        IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher,
-        IHashAlgorithm blockHasher) =>
-        InitMerged(blockTemplate, auxiliaryBlockTemplate, null, 3, 50, jobId, pc,
-            extraPoolConfig, cc, clock, poolAddressDestination, network, isPoS,
-            shareMultiplier, coinbaseHasher, headerHasher, blockHasher);
+    internal override bool RequiresCleanJobsAfter(BitcoinJob previous) =>
+        base.RequiresCleanJobsAfter(previous) || previous is not MergedMiningBitcoinJob merged ||
+        MergedMiningBitcoinJobManager.ClassifyAuxiliaryTemplateChange(merged.AuxiliaryBlockTemplate,
+            AuxiliaryBlockTemplate) != AuxiliaryTemplateChange.None;
 
-    public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate,
-        AuxBlockTemplate secondaryAuxiliaryBlockTemplate, int auxiliaryChainId,
-        int secondaryAuxiliaryChainId, string jobId,
+    public void InitMerged(BlockTemplate blockTemplate, AuxBlockTemplate auxiliaryBlockTemplate, string jobId,
         PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig, ClusterConfig cc, IMasterClock clock,
         IDestination poolAddressDestination, Network network, bool isPoS, double shareMultiplier,
         IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher) =>

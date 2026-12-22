@@ -345,6 +345,7 @@ public class PayoutManagerTests
     public async Task ConfirmedBlock_GuardedTransitionPrecedesRewardCredits()
     {
         var fixture = CreateFixture();
+        fixture.Block.Reward = 12.5m;
         var handler = Substitute.For<IPayoutHandler>();
         var scheme = Substitute.For<IPayoutScheme>();
         fixture.BlockRepository.UpdateBlockAsync(fixture.Connection,
@@ -978,7 +979,7 @@ public class PayoutManagerTests
                     .ParseTransferSplitSuccess(null))
             : Assert.Throws<PayoutOutcomeUncertainException>(() =>
                 global::Miningcore.Blockchain.Zano.ZanoPayoutHandler
-                    .ParseTransferSplitSuccess(null));
+                    .RequireTransferId(null));
 
         handler.PayoutAsync(fixture.MiningPool, Arg.Any<Balance[]>(),
                 Arg.Any<CancellationToken>())
@@ -1228,6 +1229,7 @@ public class PayoutManagerTests
             Id = block.Id,
             PoolId = block.PoolId,
             BlockHeight = block.BlockHeight,
+            Miner = block.Miner,
             Status = persistedStatus,
         };
         if(persistedDirect)

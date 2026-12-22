@@ -7,6 +7,48 @@ work. Already admitted connections keep their jobs and submission/accounting pat
 This complements the [BLAKE2b difficulty budget](bitcoin-blake2b.md); it does not
 replace that per-connection negotiation limit.
 
+An admitted socket counts toward the connection limit while its worker context is
+being initialized. The connection count is not an authorized-worker count: job
+broadcasts and idle VarDiff passes skip starting and unauthorized workers. Pool
+shutdown can still close those sockets. Unexpected setup or broadcast errors
+remain errors; they are not classified as idle-worker evictions.
+
+For Bitcoin, including direct-SOLO, merged mining and Bitcoin BLAKE2b, authorization
+alone does not enable background assignments: the miner must also subscribe so it
+receives its extranonce before a job notification. The first usable job uses the
+same automatic difficulty limits as a subsequent broadcast. Miningcore derives
+the Bitcoin job and its chain ceiling from the same template, including the
+auxiliary target for merged mining. This does not override an explicit miner
+difficulty or an incompatible configured floor. A rejected repeat
+address validation, including an unavailable auxiliary-address validator, closes
+eligibility for background work without assigning shares to the rejected identity.
+An already-owned assignment can finish before the rejection reply. If teardown
+has already claimed the connection, the pool does not need to send that reply.
+These checks do not change the handling of an already accepted proof.
+
+Handshake, Nexa, ProgPoW, Satoshicash, Equihash and Ergo also wait for both
+authorization and subscription before broadcasting to a worker. An authorize-first
+miner can still time out while waiting to subscribe. On Equihash and Ergo it gets
+the authorization reply first, then its subscription reply with the extranonce,
+then its first work.
+
+On Kaspa, Ethereum V2, Equihash, Warthog and Xelis, the first job's automatic
+difficulty is bounded against the selected template, not the chain difficulty
+at socket connection. Explicit static assignments and configured minimums still
+apply. An Ethereum V1 miner whose login was rejected must successfully log in
+again before polling for work.
+
+Alephium, CryptoNote, Conceal and Zano also bind each automatic assignment to
+the template used to prepare the job, including polled work and retargets.
+CryptoNote and Conceal return initial work in the login response. Zano V1
+acknowledges login without issuing a job; the miner can poll for work.
+Zano V2 sends difficulty before the initial job and before work that changes
+difficulty. A new broadcast cannot interleave with that worker's response batch.
+For these four families, a share reaching VarDiff after deauthorization or
+transport shutdown no longer contributes a retarget sample. This does not undo
+accepted share credit. When polled work is temporarily unavailable the server
+returns an error and preserves the pending change for the next job.
+
 ## Policy and operator controls
 
 `pools[].connectionAdmission` is optional. Omitting it, or individual properties,
@@ -247,7 +289,8 @@ The request-path audit identified the following boundaries:
 | Request path | What can still own work after peer cancellation |
 | --- | --- |
 | Alephium, Equihash, Ergo, Handshake, Nexa, Progpow, Satoshicash, Warthog, Xelis | Address validation and share submission pass the request token into the manager. Daemon calls can observe cancellation; local share verification and the subsequent accounting receipt do not acquire a hard deadline from that token. |
-| Conceal, Cryptonote, Zano; Ethereum V1/V2 | Address checks can be local. Submission passes the token to the job manager; synchronous proof processing, candidate handling and the shared publication path are not one interruptible network read. |
+| Conceal, Cryptonote; Ethereum V1/V2 | Address checks can be local. Submission passes the token to the job manager; synchronous proof processing, candidate handling and the shared publication path are not one interruptible network read. |
+| Zano | After proof ownership, the manager awaits PostgreSQL reservation and daemon submission independently of peer cancellation. Allow a 25-second shutdown drain; the peer socket grace is unchanged. See [candidate reconciliation](zano-solo.md#work-withdrawal-and-candidate-reconciliation). |
 | Beam; Kaspa | Beam calls its share processor synchronously; Kaspa passes cancellation into candidate submission and streaming RPC reads. Neither a synchronous proof check nor every RPC write/stream completion has a peer-level completion deadline. |
 | Bitcoin and merged Bitcoin-family pools; BitcoinBlake2b | Assignment serialization, candidate submission and accepted-share publication have distinct lifetimes. Accepted work can deliberately use a token independent of the peer while completing its assignment or publishing its result. |
 | Pearl | Proof slot admission is nonblocking and verification receives the request token. Candidate commit, worker commit and publication must still report the outcome of work already owned. |

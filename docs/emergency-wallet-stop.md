@@ -436,7 +436,10 @@ the responsible administrator and restore-verification evidence.
 `paused` and `outstandingBatches` from one snapshot, without addresses, incident
 text or identity. Missing/unreadable/unsupported state returns HTTP 503 with
 `state: "unknown"` and `newWalletBatchesAllowed: false`: blocked/unknown is **not
-confirmed paused**. It does not claim local enablement, ownership health, active
+confirmed paused**. On a node configured to run payouts, this read must verify the
+local payout owner's ledger: an unavailable lease or routing mismatch returns 503,
+never the pause state of a database copy. On an API-only or locally paused node
+it remains a read-only observation of the configured database. It does not claim local enablement, ownership health, active
 accounting or deployment coverage.
 
 Monitor this administrative endpoint, including non-200 results, or the tables with
@@ -683,7 +686,7 @@ passed. The earlier 12 November measurements above remain historical evidence.
 | --- | --- | --- |
 | CryptoNote | Monero 0.18.5.4 | Successful payment; accepted submission followed by response loss and cancellation retains uncertainty |
 | Conceal | 6.7.6 | Successful payment with the default anonymity policy; both ambiguous-outcome cases preserve liability/ownership |
-| Zano | 2.2.3.608 upstream testnet build | Unsupported split-transfer fallback and actual payment to a separate wallet; both ambiguous-outcome cases pass |
+| Zano | 2.2.3.608 upstream testnet build | Standard and eight-byte integrated transfers to a separate wallet; lost and cancelled replies retain ownership. No split retry on generic errors. |
 | Equihash | Zcash 6.20.0 Sapling regtest | Unsupported `sendcurrency` fallback, shielding and conventional-fee payment; both ambiguous-outcome cases pass |
 | Xelis | 1.25.0 (`b149b57a`) devnet | Actual offline/online activation defers one cycle, injected stale scan height defers spending, normal height allows payment; both ambiguous-outcome cases pass |
 

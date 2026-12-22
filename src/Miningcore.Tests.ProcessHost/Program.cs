@@ -12,6 +12,17 @@ using Miningcore.Mining;
 using Newtonsoft.Json;
 using MiningcoreProgram = Miningcore.Program;
 
+if(args.Length == 2 && args[0] == "gpu-bridge-probe")
+{
+    for(var i = 0; i < 4; i++) Console.WriteLine("proof");
+    var status = int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+    await Console.In.ReadToEndAsync();
+    if(status > 0)
+        Console.Error.WriteLine(new string('x', 128 * 1024) + "bridge probe diagnostic");
+    if(status < 0) await Task.Delay(TimeSpan.FromSeconds(15));
+    return status;
+}
+
 if(args.Length > 1 && args[0] is "config-dump" or "config-dump-closed-output" or "config-dump-isolated-schema")
 {
     var target = new NLog.Targets.FileTarget("captured-dump-logs")
@@ -48,14 +59,45 @@ if(args.Length > 0 && string.Equals(args[0], "hold",
        StringComparison.Ordinal))
     return await HoldRecoveryOwnershipAsync(args);
 
+if(args.Length == 5 && args[0] == "tcp-ledger-probe")
+    return await SocketLedgerProbe.CheckTcpAsync(args[1],args[2],args[3],int.Parse(args[4]));
+
+if(args.Length == 5 && args[0] == "socket-ledger-probe")
+    return await SocketLedgerProbe.RunAsync(args[1],args[2],args[3],args[4]);
+
+if(args.Length == 4 && args[0] == "beam-journal-copy")
+    return await SocketLedgerProbe.BeamJournalCopyAsync(args[1],args[2],args[3]);
+
+if(args.Length == 2 && args[0] == "settle-recovered-prop")
+    return await SocketLedgerProbe.SettleRecoveredPropAsync(args[1]);
+
 if(args.Length == 1 && args[0] == "postgres-gss-probe")
     return await PostgresGssProbe.RunAsync();
 
-if(args.Length == 1 && args[0] == "payout-topology-node")
-    return await PayoutTopologyNode.RunAsync();
+if(args.Length == 1 && args[0] is "payout-topology-node" or "payout-topology-observe-wallet-return")
+    return await PayoutTopologyNode.RunAsync(args[0] == "payout-topology-observe-wallet-return");
 
 if(args.Length == 1 && args[0] == "pearl-relay-replay")
     return await PearlRelayReplay.RunAsync();
+
+if(args.Length == 2 && args[0] == "relay-stage")
+{
+    // Let the parent kill the process exactly between staging and fan-out.
+    var config = new ClusterConfig { ShareRecoveryFile=args[1], Pools=[] };
+    var mapper = Miningcore.AutoMapperFactory.CreateMapper();
+    using var recorder = new ShareRecorder(new Miningcore.Persistence.Dummy.DummyConnectionFactory(""),
+        mapper, new JsonSerializerSettings(), new Miningcore.Persistence.Postgres.Repositories.ShareRepository(mapper),
+        new Miningcore.Persistence.Postgres.Repositories.BlockRepository(mapper), config, new Miningcore.Messaging.MessageBus());
+    recorder.StageRelayDisputes(Enumerable.Range(1, 3).Select(i => new Miningcore.Blockchain.Share
+    {
+        PoolId="test", BlockHeight=i, BlockHash=i.ToString("x64"), Miner="finder", IsBlockCandidate=true,
+        IsRelayed=true, RefusedRelayReceipt=true, RelayRouteDisputed=true,
+        RecoveryRelayEndpoint=ShareRecorder.RelayEndpointId("lab-" + i)
+    }));
+    Console.WriteLine("staged");
+    await Task.Delay(TimeSpan.FromSeconds(45));
+    return 1;
+}
 
 if(args.Length == 1 && args[0] == "wallet-control-probe")
 {
@@ -152,7 +194,10 @@ if(args.Length is 3 or 4 && args[0] == "payout-timestamp-probe")
         await command.ExecuteScalarAsync();
         return legacy ? 0 : 1;
     }
-    catch(ArgumentException) when(!legacy) { return 0; }
+    catch(InvalidCastException ex) when(!legacy && ex.InnerException is ArgumentException { ParamName: "value" })
+    {
+        return 0;
+    }
 }
 
 if(args.Length > 0 && string.Equals(args[0], "api",
@@ -167,6 +212,12 @@ if(args.Length == 3 && args[0] == "rpc-tls")
 
 if(args.Length == 3 && args[0] == "beam-gpu")
     return await BeamGpuProbe.RunAsync(args[1], args[2]);
+
+if(args is ["beam-history"])
+    return BeamHistoryProbe.Run();
+
+if(args is ["beam-intent", var port, var directory])
+    return await BeamIntentProbe.RunAsync(int.Parse(port), directory);
 
 if(args.Length == 5 && args[0] == "beam-gpu")
     return await BeamGpuProbe.RunAsync(args[1], args[2], args[3], args[4]);

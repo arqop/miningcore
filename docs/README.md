@@ -14,6 +14,8 @@ wallet balances or recovery files.
 | --- | --- |
 | Pause wallet batches across a PostgreSQL database | [Emergency wallet stop](emergency-wallet-stop.md) |
 | Install, upgrade or roll back a release | [Release installation](releases.md) |
+| Prepare v0.4.0-rc.3 or upgrade from RC.2 or earlier | [RC.3 operator checklist](upgrade-v0.4.0-rc.3.md) |
+| Prepare v0.4.0-rc.2 or upgrade from RC.1/stable | [RC.2 operator checklist](upgrade-v0.4.0-rc.2.md) |
 | Prepare v0.4.0-rc.1 or upgrade an existing v0.3.0 pool | [RC.1 upgrade and commissioning](upgrade-v0.4.0-rc.1.md) |
 | Check Linux CPU requirements or investigate native SIGILL | [Native CPU portability](native-cpu-portability.md) |
 | Order a local PostgreSQL service safely with Miningcore under systemd | [systemd PostgreSQL ordering](systemd-postgresql-ordering.md) |
@@ -54,7 +56,7 @@ wallet balances or recovery files.
 | Configure and operate Bitcoin-family PPS | [PPS](pps.md) |
 | Activate exact PPS arithmetic while preserving legacy liabilities | [PPS arithmetic migration](pps-arithmetic-migration.md) |
 | Configure Litecoin–Dogecoin merged mining | [Merged mining](merged-mining-litecoin-dogecoin.md) |
-| Configure Zetacoin–Mydogecoin AuxPoW | [Mydogecoin AuxPoW](merged-mining-zetacoin-mydogecoin.md) |
+| Preserve pooled liabilities and check temporary Zano startup restrictions | [Zano SOLO cutover](zano-solo.md) |
 | Configure and commission DigiByte direct mining | [DigiByte](digibyte.md) |
 | Configure the separate Bitcoin BLAKE2b header-v2 chain | [Bitcoin BLAKE2b](bitcoin-blake2b.md) |
 | Review the Knots 29.4.3 rolling maturity/RPC upgrade and DATUM handoff | [Knots 29.4.3 compatibility review](bitcoin-blake2b-knots-29.4.3-review.md) |

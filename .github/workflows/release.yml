@@ -2,12 +2,11 @@ name: Release
 
 on:
   push:
-    branches: [ main ]
     tags:
       - 'v*'
   pull_request:
-    branches: [ develop, main ]
-    # Test source container is a required check. Every PR must report it,
+    branches: [ dev ]
+    # Test source container is a required dev check. Every PR must report it,
     # including changes outside application/build paths; do not path-filter it.
   workflow_dispatch:
     inputs:
@@ -17,9 +16,8 @@ on:
         default: false
 
 concurrency:
-  group: release-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
-  queue: max
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # Advance this published servicing SDK in all three workflows together.
 env:
@@ -33,7 +31,6 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.release.outputs.version }}
-      production: ${{ steps.release.outputs.production }}
       source_commit: ${{ steps.release.outputs.source_commit }}
       source_date_epoch: ${{ steps.release.outputs.source_date_epoch }}
       target_matrix: ${{ steps.release.outputs.target_matrix }}
@@ -43,63 +40,30 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Resolve one release identity and target matrix
         id: release
         shell: bash
-        env:
-          BEFORE_COMMIT: ${{ github.event.before }}
         run: |
           set -euo pipefail
           source scripts/release/linux-release-targets.sh
 
-          source scripts/release/release-version.sh
-          source_commit=$(git rev-parse 'HEAD^{commit}')
-          production=false
-          # Keep CI archive names attempt-scoped for artifact recovery.
-          ci_version="v0.0.0-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version="$GITHUB_REF_NAME"
-            miningcore_is_release_tag "$version"
-            production=true
-          elif [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == push ]] ||
-               [[ "${GITHUB_BASE_REF:-}" == main && "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            version=$(<VERSION)
-            if ! miningcore_is_release_tag "$version" || [[ "$version" == *-* ]]; then
-              echo 'VERSION must contain one stable vMAJOR.MINOR.PATCH version.' >&2
-              exit 1
-            fi
-            if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-               [[ "$(git show HEAD^1:VERSION 2>/dev/null || true)" == "$version" ]]; then
-              echo "Update VERSION from $version before merging to main." >&2
-              exit 1
-            fi
-            existing=$(git rev-parse --verify --quiet "refs/tags/$version^{commit}" || true)
-            if [[ -n "$existing" && "$existing" != "$source_commit" ]]; then
-              if [[ "$GITHUB_EVENT_NAME" == push ]] &&
-                 [[ "$(git show "${BEFORE_COMMIT}:VERSION" 2>/dev/null || true)" == "$version" ]] &&
-                 git merge-base --is-ancestor "$existing" "$source_commit"; then
-                # Maintenance pushes can carry forward the version on main.
-                # Release PRs must change it and existing tags stay immutable.
-                echo "VERSION remains $version. Running CI without a new release."
-                version=$ci_version
-              else
-                echo "Version $version already belongs to $existing. Update VERSION before releasing." >&2
-                exit 1
-              fi
-            elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
-              production=true
-            fi
+            python3 scripts/release/current-upgrade-guide.py --tag "$version"
           else
-            version=$ci_version
+            # One resolver prevents independently versioned matrix legs. Release
+            # failures must be recovered with "Re-run all jobs" because Actions
+            # artifact downloads are scoped to the latest run attempt.
+            version="v0.0.0-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           fi
 
+          source_commit=$(git rev-parse 'HEAD^{commit}')
           source_date_epoch=$(git show -s --format=%ct "$source_commit")
           target_matrix=$(miningcore_linux_release_matrix_json)
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "production=$production" >> "$GITHUB_OUTPUT"
           echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
           echo "source_date_epoch=$source_date_epoch" >> "$GITHUB_OUTPUT"
           echo "target_matrix=$target_matrix" >> "$GITHUB_OUTPUT"
@@ -522,9 +486,6 @@ jobs:
   build-release:
     name: Test and package Ubuntu ${{ matrix.ubuntu }} x64 (${{ matrix.role }})
     needs: resolve-release
-    env:
-      RELEASE_VERSION: ${{ needs.resolve-release.outputs.version }}
-      EMBED_RELEASE_IDENTITY: ${{ needs.resolve-release.outputs.production == 'true' || github.base_ref == 'main' }}
     runs-on: ${{ matrix.runner }}
     container:
       image: ${{ matrix.image }}
@@ -556,7 +517,7 @@ jobs:
           set -euo pipefail
           apt-get -o Acquire::Retries=3 update
           DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y \
-            ca-certificates curl git gzip jq tar unzip cmake ninja-build \
+            ca-certificates curl git gzip jq python3 tar unzip cmake ninja-build \
             build-essential libssl-dev pkg-config libboost-all-dev \
             libsodium-dev libzmq3-dev libgmp-dev qemu-user \
             libicu-dev libgssapi-krb5-2 zlib1g file passwd util-linux
@@ -584,11 +545,17 @@ jobs:
       - name: Test administrative API systemd permissions
         run: bash scripts/release/test-admin-api-systemd-permissions.sh
 
-      - name: Validate release installation documentation on target userspace
-        run: bash scripts/release/test-release-install-docs.sh
+      - name: Validate installation docs and recoverable publication on target userspace
+        run: |
+          bash scripts/release/test-release-install-docs.sh &
+          docs_pid=$!
+          bash scripts/release/test-release-publication-state.sh &
+          publication_pid=$!
 
-      - name: Test recoverable release publication state
-        run: bash scripts/release/test-release-publication-state.sh
+          status=0
+          wait "$docs_pid" || status=1
+          wait "$publication_pid" || status=1
+          exit "$status"
 
       - name: Validate release tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -596,11 +563,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          source scripts/release/release-version.sh
-          if ! miningcore_is_release_tag "$GITHUB_REF_NAME"; then
-            echo "Release tags must use SemVer, for example v0.1.0-rc.1 or v0.1.0"
-            exit 1
-          fi
+          python3 scripts/release/current-upgrade-guide.py --tag "$GITHUB_REF_NAME"
 
           tagged_commit="$(git rev-list -n 1 "$GITHUB_REF_NAME")"
           if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
@@ -608,9 +571,9 @@ jobs:
             exit 1
           fi
 
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" origin/main; then
-            echo "Release tag $GITHUB_REF_NAME does not point to a commit reachable from main"
+          git fetch --no-tags origin dev
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" origin/dev; then
+            echo "Release tag $GITHUB_REF_NAME does not point to a commit reachable from dev"
             exit 1
           fi
 
@@ -628,6 +591,7 @@ jobs:
       - name: Build
         shell: bash
         env:
+          MININGCORE_NATIVE_PARALLEL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           DOTNET_CLI_UI_LANGUAGE: en
           LC_ALL: C
         run: |
@@ -637,9 +601,9 @@ jobs:
           trap 'rm -f -- "$build_log"' EXIT
 
           build_identity_args=()
-          if [[ "$EMBED_RELEASE_IDENTITY" == true ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             build_identity_args+=(
-              "-p:MiningcoreReleaseVersion=${RELEASE_VERSION#v}"
+              "-p:MiningcoreReleaseVersion=${GITHUB_REF_NAME#v}"
               "-p:MiningcoreSourceCommit=$GITHUB_SHA"
             )
           fi
@@ -760,8 +724,8 @@ jobs:
             exit 1
           fi
 
-          if [[ "$EMBED_RELEASE_IDENTITY" == true ]]; then
-            expected_version="${RELEASE_VERSION#v} [$GITHUB_SHA]"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            expected_version="${GITHUB_REF_NAME#v} [$GITHUB_SHA]"
 
             if [[ "$version_line" != "$expected_version" ]]; then
               echo "Published binary reports '$version_line'; expected '$expected_version'"
@@ -842,7 +806,7 @@ jobs:
           set -euo pipefail
           previous="$RUNNER_TEMP/previous-sdk"
           python3 scripts/release/install-runtime-fixture.py "$previous" --rid linux-x64 --previous-sdk
-          python3 scripts/release/render-runtime-release-notes.py "$SOURCE_COMMIT" "$GITHUB_REPOSITORY" "$RUNNER_TEMP/notes.md"
+          python3 scripts/release/render-release-doc.py notes "$SOURCE_COMMIT" "$GITHUB_REPOSITORY" "$RUNNER_TEMP/notes.md"
           source scripts/release/linux-release-targets.sh
           for ubuntu in "${MININGCORE_LINUX_RELEASE_TARGETS[@]}"; do
             archives=(dist/*-ubuntu-"$ubuntu".tar.gz)
@@ -895,7 +859,9 @@ jobs:
 
   container-check:
     name: Test packaged container
-    needs: collect-release-assets
+    # Test the inspected primary archive while the collector verifies both targets.
+    # Publication requires the collector, archive runtime checks and this job.
+    needs: [ resolve-release, build-release ]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -906,10 +872,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download tested release assets
+      - name: Download inspected Ubuntu 26.04 archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-assets
+          name: release-archive-ubuntu-26.04
           path: dist
 
       - name: Setup .NET for container runtime test
@@ -926,10 +892,12 @@ jobs:
 
       - name: Prepare container context
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.resolve-release.outputs.version }}
         run: |
           set -euo pipefail
           mkdir container-context
-          tar -xzf dist/miningcore-*-linux-x64-ubuntu-26.04.tar.gz \
+          tar -xzf "dist/miningcore-${RELEASE_VERSION}-linux-x64-ubuntu-26.04.tar.gz" \
             --strip-components=1 -C container-context
 
       - name: Setup Docker Buildx
@@ -951,6 +919,14 @@ jobs:
 
       - name: Smoke-test packaged container
         run: docker run --rm miningcore-release-test:${{ github.sha }} --version
+
+      - name: Verify offline installation route in packaged image
+        run: |
+          guide=$(python3 scripts/release/current-upgrade-guide.py)
+          docker run --rm --network none --entrypoint sh miningcore-release-test:${{ github.sha }} -ec '
+            cd /app
+            grep -Fq "]($1)" INSTALL.md
+            test -r "$1"' sh "$guide"
 
       - name: Smoke-test managed ZeroMQ binding in packaged container
         shell: bash
@@ -995,7 +971,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release and GHCR image
-    if: needs.resolve-release.outputs.production == 'true'
+    if: startsWith(github.ref, 'refs/tags/v')
     # GitHub Releases and GHCR aliases are repository-wide mutable state. Keep
     # every tag publication in one FIFO queue so freshness inspection and alias
     # promotion cannot interleave across versions.
@@ -1013,8 +989,6 @@ jobs:
     runs-on: ubuntu-24.04
     # Bound head-of-line blocking for the repository-wide publication queue.
     timeout-minutes: 60
-    env:
-      MININGCORE_RELEASE_TAG: ${{ needs.resolve-release.outputs.version }}
     services:
       candidate-registry:
         image: registry@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
@@ -1059,9 +1033,11 @@ jobs:
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Write release-note preamble
+        shell: bash
         env:
           RELEASE_SOURCE: ${{ needs.resolve-release.outputs.source_commit }}
-        run: python3 scripts/release/render-runtime-release-notes.py "$RELEASE_SOURCE" "$GITHUB_REPOSITORY" release-notes.md
+        run: |
+          python3 scripts/release/render-release-doc.py notes "$RELEASE_SOURCE" "$GITHUB_REPOSITORY" release-notes.md
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1087,34 +1063,6 @@ jobs:
           skopeo --version | tee -a "$GITHUB_STEP_SUMMARY"
           dpkg-query --show --showformat='${Package} ${Version}\n' skopeo | tee -a "$GITHUB_STEP_SUMMARY"
           printf '```\n' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Ensure the release tag identifies this main commit
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_COMMIT: ${{ needs.resolve-release.outputs.source_commit }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          ref="refs/tags/$MININGCORE_RELEASE_TAG"
-          listed=$(git ls-remote origin "$ref" "$ref^{}")
-          if [[ -z "$listed" ]]; then
-            tag_object=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
-              -f tag="$MININGCORE_RELEASE_TAG" -f message="Miningcore $MININGCORE_RELEASE_TAG" \
-              -f object="$SOURCE_COMMIT" -f type=commit \
-              -f 'tagger[name]=github-actions[bot]' \
-              -f 'tagger[email]=41898282+github-actions[bot]@users.noreply.github.com' \
-              -f "tagger[date]=$(date -u +%FT%TZ)" --jq .sha)
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="$ref" -f sha="$tag_object" >/dev/null
-            listed=$(git ls-remote origin "$ref" "$ref^{}")
-          fi
-          actual=$(awk -v ref="$ref" '$2 == ref { direct=$1 } $2 == ref "^{}" { peeled=$1 }
-            END { print (peeled ? peeled : direct) }' <<< "$listed")
-          if [[ "$actual" != "$SOURCE_COMMIT" ]]; then
-            echo "Version $MININGCORE_RELEASE_TAG resolves to $actual, expected $SOURCE_COMMIT." >&2
-            exit 1
-          fi
 
       - name: Prepare or resume release publication
         id: publication
@@ -1152,7 +1100,7 @@ jobs:
           tags: |
             type=raw,value=${{ steps.publication.outputs.staging_tag }}
           labels: |
-            org.opencontainers.image.version=${{ needs.resolve-release.outputs.version }}
+            org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.revision=${{ needs.resolve-release.outputs.source_commit }}
 
       - name: Build runner-private release candidate

@@ -21,6 +21,7 @@ using Miningcore.Blockchain.Kaspa.Configuration;
 using Miningcore.Blockchain.Satoshicash.Configuration;
 using Miningcore.Blockchain.Warthog.Configuration;
 using Miningcore.Blockchain.Xelis.Configuration;
+using Miningcore.Blockchain.Zano;
 using Miningcore.Blockchain.Zano.Configuration;
 using Miningcore.Configuration;
 using Miningcore.Extensions;
@@ -36,6 +37,34 @@ namespace Miningcore.Tests;
 
 public class ConfigurationContractTests
 {
+    [Theory]
+    [InlineData("factor", false)]
+    [InlineData("factor", true)]
+    [InlineData("blockFinderPercentage", false)]
+    [InlineData("blockFinderPercentage", true)]
+    public void WindowSettingAliasesCannotSelectDifferentFinancialPolicies(string key, bool reverse)
+    {
+        var doc = JObject.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config.example.json")));
+        var payment = doc["pools"][0]["paymentProcessing"];
+        payment["payoutScheme"] = "PPLNSBF";
+        var upper = key.ToUpperInvariant();
+        var options = new JObject { [reverse ? upper : key] = 5, [reverse ? key : upper] = 1 };
+        payment["payoutSchemeConfig"] = options;
+        var path = WriteTemporaryConfig(doc);
+        try
+        {
+            var cfg = Program.ReadConfig(path);
+            Assert.Contains(new PoolConfigValidator().Validate(cfg.Pools[0]).Errors,
+                error => error.ErrorMessage.Contains($"{key} must be specified only once"));
+            Assert.Throws<PoolStartupException>(() => Program.ReadAndValidateConfig(path, false));
+            options.Remove(key);
+            File.WriteAllText(path, doc.ToString());
+            var effective = PplnsSettings.Resolve(Program.ReadConfig(path).Pools[0].PaymentProcessing);
+            Assert.Equal(reverse ? 5m : 1m, key == "factor" ? effective.Factor : effective.BlockFinderPercentage);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(200, true)]
     [InlineData(201, false)]
@@ -387,6 +416,16 @@ public class ConfigurationContractTests
         }
     }
 
+    [Theory]
+    [InlineData("recoveryMaxOrigins",256)]
+    [InlineData("recoveryMaxMiB",4096)]
+    public void RelayRetentionSchema_RejectsOutsideBudget(string field,int max)
+    {
+        var schema=Newtonsoft.Json.Schema.JSchema.Parse(ConfigSchema.Value["definitions"]["ShareRelayEndpointConfig"].ToString());
+        foreach(var value in new[]{0,1,max,max+1})
+            Assert.Equal(value>=1 && value<=max,Newtonsoft.Json.Schema.SchemaExtensions.IsValid(new JObject{[field]=value},schema));
+    }
+
     [Fact]
     public void CommittedConfigSchema_MatchesGenerator()
     {
@@ -487,6 +526,25 @@ public class ConfigurationContractTests
         // direct result above. This applies live defaults, merged-mining checks,
         // API/Stratum conflict detection and the enabled-pool requirement.
         ValidateNormalStartupWithDiagnostics(config);
+    }
+
+    [Fact]
+    public void ZanoExample_PinsMainnetAndResolvesExplicitTestnet()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "examples", "zano_pool.json");
+        var pool = Program.ReadConfig(path).Pools.Single();
+        Assert.Equal("mainnet", pool.Extra.SafeExtensionDataAs<ZanoPoolConfigExtra>().ZanoNetwork);
+        Assert.Equal(ZanoDeployment.MainGenesis, ZanoDeployment.ExpectedGenesis(pool));
+
+        var document = ParseConfigurationDocument(File.ReadAllText(path));
+        document["pools"][0]["zanoNetwork"] = "testnet";
+        var testnet = WriteTemporaryConfig(document);
+        try
+        {
+            Assert.Equal(ZanoDeployment.TestGenesis, ZanoDeployment.ExpectedGenesis(
+                Program.ReadConfig(testnet).Pools.Single()));
+        }
+        finally { File.Delete(testnet); }
     }
 
     [Theory]

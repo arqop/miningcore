@@ -4,6 +4,11 @@
   "minimum_total": 6284,
   "required_passes": [
     {
+      "class": "Miningcore.Tests.Blockchain.Bitcoin.BitcoinPayoutHandlerRegtestTests",
+      "method": "SingleNodeFixture_ReadsSeedDiagnosticsWhileWriterIsOpen",
+      "case": "SingleNodeFixture_ReadsSeedDiagnosticsWhileWriterIsOpen"
+    },
+    {
       "class": "Miningcore.Tests.Blockchain.Pearl.PearlConsensusTests",
       "method": "CompleteBlockMatchesOfficialPythonGatewayAndNodeIncludingCompactSizeBoundaries",
       "case": "CompleteBlockMatchesOfficialPythonGatewayAndNodeIncludingCompactSizeBoundaries"
@@ -691,6 +696,16 @@
   ],
   "expected_skips": [
     {
+      "class": "Miningcore.Tests.Blockchain.Cryptonote.TemplateLoginReadinessTests",
+      "method": "FirstJob_ReadyBeforeTemplateSnapshot_FailureRevokesReadiness",
+      "case": "FirstJob_ReadyBeforeTemplateSnapshot_FailureRevokesReadiness"
+    },
+    {
+      "class": "Miningcore.Tests.Blockchain.Cryptonote.TemplateLoginReadinessTests",
+      "method": "ZanoV1_LoginAcknowledgesWithoutTakingTemplateSnapshot",
+      "case": "ZanoV1_LoginAcknowledgesWithoutTakingTemplateSnapshot"
+    },
+    {
       "class": "Miningcore.Tests.Benchmarks.Benchmarks",
       "method": "Run_Benchmarks",
       "case": "Run_Benchmarks"
@@ -706,6 +721,16 @@
       "case": "PhysicalProofCandidateCapsCreditAndKeepsDuplicateOwnership"
     },
     {
+      "class": "Miningcore.Tests.Blockchain.Beam.BeamSettlementTests",
+      "method": "KnownNodeOutcomeSurvivesDatabaseOutageAndRestart",
+      "case": "KnownNodeOutcomeSurvivesDatabaseOutageAndRestart"
+    },
+    {
+      "class": "Miningcore.Tests.Blockchain.Beam.BeamSettlementTests",
+      "method": "MissingFirstProofRetainsBothRoundsUntilOrderedSettlement",
+      "case": "MissingFirstProofRetainsBothRoundsUntilOrderedSettlement"
+    },
+    {
       "class": "Miningcore.Tests.Blockchain.Bitcoin.BitcoinDirectSoloRegtestTests",
       "method": "CustodialJob_SubmitsBip54CoinbaseToPreActivationNode",
       "case": "CustodialJob_SubmitsBip54CoinbaseToPreActivationNode"
@@ -719,6 +744,11 @@
       "class": "Miningcore.Tests.Blockchain.Bitcoin.BitcoinDuplicateSubscriptionTests",
       "method": "BitcoinCore_AcceptsOutstandingCustodialAndDirectBlocksAfterDuplicateSubscribe",
       "case": "BitcoinCore_AcceptsOutstandingCustodialAndDirectBlocksAfterDuplicateSubscribe"
+    },
+    {
+      "class": "Miningcore.Tests.Blockchain.Bitcoin.BitcoinPayoutHandlerRegtestTests",
+      "method": "SingleNodeCore_DisablesPeerDiscoveryAcrossGracefulRestart",
+      "case": "SingleNodeCore_DisablesPeerDiscoveryAcrossGracefulRestart"
     },
     {
       "class": "Miningcore.Tests.Blockchain.Bitcoin.BitcoinPayoutHandlerRegtestTests",
@@ -879,6 +909,11 @@
       "class": "Miningcore.Tests.Blockchain.BitcoinBlake2b.BitcoinBlake2bRegtestTests",
       "method": "HeaderV2_ZeroIntervalVarDiffPreservesAcceptedProofAndConnection",
       "case": "HeaderV2_ZeroIntervalVarDiffPreservesAcceptedProofAndConnection"
+    },
+    {
+      "class": "Miningcore.Tests.Blockchain.BitcoinBlake2b.BitcoinBlake2bRegtestTests",
+      "method": "SingleNodeKnots_DisablesPeerDiscoveryAcrossGracefulRestart",
+      "case": "SingleNodeKnots_DisablesPeerDiscoveryAcrossGracefulRestart"
     },
     {
       "class": "Miningcore.Tests.Blockchain.BitcoinBlake2b.BitcoinBlake2bStartupTests",
@@ -1222,6 +1257,41 @@
     },
     {
       "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "NativeAssignmentPinsTemplateThroughRetarget",
+      "case": "NativeAssignmentPinsTemplateThroughRetarget"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "NativeWireSubmissionCreditsOnlyOnce",
+      "case": "NativeWireSubmissionCreditsOnlyOnce"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "ZanoInvalidNativeHeaderNeverRegistersWork",
+      "case": "ZanoInvalidNativeHeaderNeverRegistersWork"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "ZanoEpochTransitionMatchesUpstreamProofs",
+      "case": "ZanoEpochTransitionMatchesUpstreamProofs"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "ZanoGpuMiner_RecordsCanonicalProofsOncePerFinder",
+      "case": "ZanoGpuMiner_RecordsCanonicalProofsOncePerFinder"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "ZanoTestnetMiner_BindsWorkToManagerAndSubmitsNativeCandidates",
+      "case": "ZanoTestnetMiner_BindsWorkToManagerAndSubmitsNativeCandidates"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
+      "method": "ZanoWireRejectsMalformedAndCreditsOnceAcrossReissues",
+      "case": "ZanoWireRejectsMalformedAndCreditsOnceAcrossReissues"
+    },
+    {
+      "class": "Miningcore.Tests.Mining.PoolFamilyAssignmentTests",
       "method": "NativeCandidateCeilingsBoundQueuedAndFallingAssignmentsOnTcp",
       "case": "NativeCandidateCeilingsBoundQueuedAndFallingAssignmentsOnTcp"
     },
@@ -1364,6 +1434,106 @@
       "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
       "method": "MixedLocalPauseProcesses_ShareWalletAndDatabaseWithoutSharingOwnership",
       "case": "MixedLocalPauseProcesses_ShareWalletAndDatabaseWithoutSharingOwnership"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "ObserverStop_ClosesHeldBatchAndReleasesOwnership",
+      "case": "ObserverStop_ClosesHeldBatchAndReleasesOwnership"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "MergedEntitlement_UsesRecordedPolicy",
+      "case": "MergedEntitlement_UsesRecordedPolicy"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_DuplicateHeightCannotPayTwice",
+      "case": "CustodialPolicy_DuplicateHeightCannotPayTwice"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_RecoveryRejectsUnknownAndChangedTermsBeforeWriting",
+      "case": "CustodialPolicy_RecoveryRejectsUnknownAndChangedTermsBeforeWriting"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_MergedPairBindsBothSidesAndWallet",
+      "case": "CustodialPolicy_MergedPairBindsBothSidesAndWallet"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_PendingTransitionSurvivesRestart",
+      "case": "CustodialPolicy_PendingTransitionSurvivesRestart"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "ZanoSolo_HoldsLegacyLiabilitiesAndPaysOnlyBoundFinderOnce",
+      "case": "ZanoSolo_HoldsLegacyLiabilitiesAndPaysOnlyBoundFinderOnce"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "ZanoSolo_RealWalletRequestMatchesBoundDebit",
+      "case": "ZanoSolo_RealWalletRequestMatchesBoundDebit"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "ZanoSolo_UncreditedRewardsCannotFundFees",
+      "case": "ZanoSolo_UncreditedRewardsCannotFundFees"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_RetryCannotStrandEarlierWinner",
+      "case": "CustodialPolicy_RetryCannotStrandEarlierWinner"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_LateSharedCreditBlocksWallet",
+      "case": "CustodialPolicy_LateSharedCreditBlocksWallet"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_ProducerJournalRoundTrip",
+      "case": "CustodialPolicy_ProducerJournalRoundTrip"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_RecoveryIsolatesForeignRoutes",
+      "case": "CustodialPolicy_RecoveryIsolatesForeignRoutes"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_ForeignMergedStampHoldsOnlyDependentRewards",
+      "case": "CustodialPolicy_ForeignMergedStampHoldsOnlyDependentRewards"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_ValidatesIndexAndPaidHistory",
+      "case": "CustodialPolicy_ValidatesIndexAndPaidHistory"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_ExampleRelayPreservesDisputes",
+      "case": "CustodialPolicy_ExampleRelayPreservesDisputes"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_RelayFailureIsolation",
+      "case": "CustodialPolicy_RelayFailureIsolation"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_RelayReviewAndPublicHistory",
+      "case": "CustodialPolicy_RelayReviewAndPublicHistory"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "CustodialPolicy_SharedHistoryUsesBothBounds",
+      "case": "CustodialPolicy_SharedHistoryUsesBothBounds"
+    },
+    {
+      "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
+      "method": "SoloCleanup_ProductionEffortMatchesRetentionWindow",
+      "case": "SoloCleanup_ProductionEffortMatchesRetentionWindow"
     },
     {
       "class": "Miningcore.Tests.Payments.WalletPayoutControlIntegrationTests",
@@ -1911,5 +2081,5 @@
       "case": "PreflightChecksBothActualFunctionOwnersForStatisticsVisibility"
     }
   ],
-  "source_note": "Discovery and new capability passes/fragmented-wallet skip observed in this artifact. Its legacy TLS golden assertion omitted the now-explicit GSS disable policy; that assertion is corrected separately. The validator still requires complete-suite success, every retained required regression, and the exact skip set on the new head. Protocol-2 security coverage adds three explicit WalletControlFact opt-ins for the isolated PostgreSQL/Bitcoin lab and one mandatory install/upgrade function-parity test. The Windows lane must pass parity and retain exactly these additional opt-in skips; the isolated lab must execute the three database cases. Seven explicitly opted-in Kerberos methods require a disposable MIT realm and PostgreSQL and remain expected skips on ordinary Windows CI. Their expanded cases must run in the documented Linux GSS lab."
+  "source_note": "Discovery and new capability passes/fragmented-wallet skip observed in this artifact. Its legacy TLS golden assertion omitted the now-explicit GSS disable policy; that assertion is corrected separately. The validator still requires complete-suite success, every retained required regression, and the exact skip set on the new head. Protocol-2 security coverage adds three explicit WalletControlFact opt-ins for the isolated PostgreSQL/Bitcoin lab and one mandatory install/upgrade function-parity test. The Windows lane must pass parity and retain exactly these additional opt-in skips; the isolated lab must execute the three database cases. Seven explicitly opted-in Kerberos methods require a disposable MIT realm and PostgreSQL and remain expected skips on ordinary Windows CI. Their expanded cases must run in the documented Linux GSS lab. The Knots restart-isolation skip was added manually and verified at 76bbcdd5651a111f762d5588903ddfd67cebd302 (run 46304960306); its Bitcoin Core counterpart is also explicitly inventoried because this Windows lane supplies neither daemon. Both cases must pass in the daemon-enabled Ubuntu lab. The manually added ZanoGpuMiner_RecordsCanonicalProofsOncePerFinder skip was verified at fefd96e7ae188be110a5ca9e2b674f2514ab8da4 (run 49331360093, Windows job 151867776878). The isolated GPU lab requires a pass."
 }

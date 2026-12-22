@@ -223,22 +223,19 @@ assert_contains 'the Ubuntu 22.04 choose-one label' \
   '(choose this on Ubuntu 22.04)'
 assert_file_contains 'the published stable release example' \
   'export MININGCORE_VERSION=v0.3.0' "$document"
-assert_file_contains 'the ARQOP production container example' \
-  'sudo docker pull "$MININGCORE_IMAGE"' "$readme"
+assert_file_contains 'the published stable container example' \
+  'MININGCORE_VERSION=v0.3.0' "$readme"
 assert_file_contains 'the v0.4.0-rc.1 database migration example' \
   'export MININGCORE_VERSION=v0.4.0-rc.1' "$database_document"
-assert_file_contains 'the ARQOP README identity' \
-  '**ARQOP owns and maintains this repository.**' "$readme"
-assert_file_contains 'the ARQOP production image identity' \
-  'ghcr.io/arqop/miningcore' "$readme"
-assert_file_contains 'the ARQOP local image build' \
-  'sudo docker build -t ghcr.io/arqop/miningcore:local .' "$readme"
-assert_file_contains 'the ARQOP local image run' \
-  'ghcr.io/arqop/miningcore:local' "$readme"
-assert_readme_prose_contains 'the upstream binary example disclaimer' \
-  "The release archive and install commands in this section install NINJAK1DD's published distribution, not ARQOP's fork."
-
+assert_file_contains 'the published stable quick-start boundary' \
+  'This quick start pins the published `v0.3.0` stable release.' "$readme"
+assert_readme_prose_contains 'the unpublished-artifact boundary' \
+  'Select `v0.4.0-rc.3` only if its release page and required assets are available;'
+assert_readme_prose_contains 'the retained latest stable baseline' \
+  'The latest stable baseline remains v0.3.0 until a newer stable release is published.'
 assert_file_contains 'the RC release heading' \
+  '## v0.4.0-rc.3 highlights' "$document"
+assert_file_contains 'the previous RC release heading' \
   '## v0.4.0-rc.1 highlights' "$document"
 assert_file_contains 'the RC upgrade boundary' \
   '### Upgrade boundary from v0.3.0' "$document"
@@ -370,6 +367,13 @@ assert_file_contains 'the manual source-build systemd layout boundary' \
   'it does not run the development `build/` layout unchanged' "$readme"
 assert_file_contains 'the quick-start direct-SOLO opt-in boundary' \
   '#### Bitcoin direct-coinbase SOLO (default for BTC SOLO)' "$readme"
+assert_file_contains 'the quick-start direct-SOLO binary-version boundary' \
+  'In `v0.3.0`, a canonical' "$readme"
+assert_file_contains 'the stable-release direct-SOLO skip boundary' \
+  'If you deliberately substituted the older `v0.2.1` release in this quick start' \
+  "$readme"
+assert_readme_prose_contains 'the quick-start direct-SOLO conditional fresh-schema boundary' \
+  'Only a fresh database created from `v0.3.0-rc.1` or later has the required schema'
 assert_readme_prose_contains 'the quick-start explicit custodial migration boundary' \
   'explicitly set `soloCoinbasePayout: false` until the verified candidate migration has completed'
 assert_readme_prose_contains 'the direct-SOLO example continuation boundary' \
@@ -443,10 +447,10 @@ assert_file_contains 'the terminal-logger opt-out contract' \
   'The standard `MSBUILDTERMINALLOGGER=off` environment setting remains available' "$readme"
 assert_prose_contains 'the private source-build audit-log contract' \
   'Warning enforcement uses a separate private normal-verbosity MSBuild log'
-assert_contains 'the v0.4.0-rc.1 recovery example' \
-  'export TAG=v0.4.0-rc.1'
-assert_contains 'the v0.4.0-rc.1 tagging example' \
-  'NEXT_VERSION=v0.4.0-rc.1'
+assert_contains 'the v0.4.0-rc.3 recovery example' \
+  'export TAG=v0.4.0-rc.3'
+assert_contains 'the v0.4.0-rc.3 tagging example' \
+  'NEXT_VERSION=v0.4.0-rc.3'
 assert_file_contains 'the direct PPS Bitcoin-family boundary' \
   'Direct audited `Bitcoin`-family pool' "$pps_document"
 assert_file_contains 'the PPS reserve warning' \

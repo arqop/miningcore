@@ -152,7 +152,7 @@ compatibility can change independently of a Miningcore release.
 | Verus Coin | [`veruscoin_pool.json`](veruscoin_pool.json) |
 | Warthog | [`warthog_pool.json`](warthog_pool.json) |
 | Xelis | [`xelis_pool.json`](xelis_pool.json) |
-| Zano | [`zano_pool.json`](zano_pool.json) |
+| Zano (temporary [SOLO-only restriction](../docs/zano-solo.md)) | [`zano_pool.json`](zano_pool.json) |
 | Zcash | [`zcash_pool.json`](zcash_pool.json) |
 | Zephyr | [`zephyr_pool.json`](zephyr_pool.json) |
 
@@ -169,8 +169,9 @@ sender/receiver relationship, and expose relay ports only on a private network o
 in these files use the documentation-only `192.0.2.0/24` range and must be replaced.
 
 Ordinary share relay uses ZeroMQ PUB/SUB and is not a durable acknowledged queue. Shares sent while
-the recorder or route is unavailable are not replayed. Only the recorder should enable payment
-processing for this pool/database set. Read the [share-relay guide](../docs/share-relays.md) before
+the recorder or route is unavailable are not replayed. Only the recorder should enable **cluster**
+payment processing. Both examples enable **pool** payments with identical SOLO terms so the
+edge can stamp an accepted candidate without running a payout writer. Read the [share-relay guide](../docs/share-relays.md) before
 using this advanced topology.
 
 ## Production checklist

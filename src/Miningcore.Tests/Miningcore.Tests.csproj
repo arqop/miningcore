@@ -37,9 +37,11 @@
     <PackageReference Include="BenchmarkDotNet.Annotations" Version="0.13.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageReference Include="Microsoft.Reactive.Testing" Version="5.0.0" />
-    <PackageReference Include="NLog" Version="5.4.0" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="NLog" Version="6.2.2" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="NSubstitute" Version="4.4.0" />
+    <!-- Match Miningcore: only the current Ed25519 implementation is a compile asset. -->
+    <PackageReference Include="Portable.BouncyCastle" Version="1.9.0" IncludeAssets="runtime" />
     <!-- ConfigurationContractTests requires the public
          XunitException(message, innerException) constructor added in xUnit 2.4.2. -->
     <!-- When upgrading xUnit or its runner, verify cross-collection DisableParallelization
@@ -107,6 +109,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="Fixtures/WalletControlV1.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/refused-relay-4b9730dd.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Generate an independent source inventory so new fixtures are automatically checked
