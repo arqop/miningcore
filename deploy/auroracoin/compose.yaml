@@ -37,6 +37,7 @@ services:
       - "3333:3333/tcp"
       - "8890:8890/tcp"
       - "8891:8891/tcp"
+      - "8892:8892/tcp"
       - "5555:5555/tcp"
     networks:
       stratum:
@@ -50,6 +51,7 @@ services:
       namecoin-rpc: {}
       clc2-rpc: {}
       zetacoin-rpc: {}
+      litecoin-rpc: {}
       joulecoin-rpc: {}
       bullion256-rpc:
         ipv4_address: 10.240.14.4
@@ -116,6 +118,9 @@ networks:
   zetacoin-rpc:
     external: true
     name: arqop-stack_zetacoin_rpc_backend
+  litecoin-rpc:
+    external: true
+    name: arqop-stack_litecoin_rpc_backend
   bullion256-rpc:
     external: true
     name: arqop-stack_bullion256_rpc_backend

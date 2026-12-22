@@ -100,3 +100,12 @@ written to a protected location:
 
 `docker compose down` keeps the volumes. Do not use `docker compose down -v`
 unless you intend to delete pool accounting and recovery state.
+
+## Litecoin and Mydogecoin merged mining
+
+The Scrypt parent pool is `litecoin-mydogecoin-merged-pplns` on Stratum port `8892`.
+Litecoin Core is reached on the private `litecoin-rpc` network. MYDOGE is the first AuxPoW child;
+its auxiliary-only pool stays enabled for accounting, and miners may supply a `mydoge` payout
+address parameter. When they omit it, rewards use the configured MYDOGE pool address.
+The pool uses the existing 15-second Scrypt vardiff target. Keep the parent disabled until Litecoin
+Core has completed its initial sync.
