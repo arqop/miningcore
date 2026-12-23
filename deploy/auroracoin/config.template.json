@@ -613,7 +613,12 @@
         "auxiliarySymbol": "MYDOGE",
         "auxiliaryChainId": 417,
         "legacyGetAuxBlock": false,
-        "auxiliaryTemplatePollTimeoutMs": 1000
+        "auxiliaryTemplatePollTimeoutMs": 1000,
+        "secondaryAuxPoolId": "worldcoin-auxiliary-pplns",
+        "secondaryAddressParameter": "wdc",
+        "secondaryAuxiliarySymbol": "WDC",
+        "secondaryAuxiliaryChainId": 8287,
+        "secondaryLegacyGetAuxBlock": true
       }
     },
     {
@@ -679,7 +684,7 @@
     },
     {
       "id": "worldcoin-auxiliary-pplns",
-      "enabled": false,
+      "enabled": true,
       "auxiliaryOnly": true,
       "coin": "worldcoin",
       "address": "${WORLDCOIN_POOL_ADDRESS}",
@@ -704,7 +709,7 @@
       },
       "rewardRecipients": [
         {
-          "address": "${REWARD_ADDRESS_WORLDCOIN}",
+          "address": "${WORLDCOIN_POOL_ADDRESS}",
           "percentage": 1
         }
       ]
