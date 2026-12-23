@@ -154,7 +154,7 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
             pool.SetManager(manager);
         }
         if(workerActivityTracker != null)
-            pool.WorkerActivityTracker = workerActivityTracker;
+            ((Miningcore.Mining.PoolBase) pool).WorkerActivityTracker = workerActivityTracker;
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var endpoint = new StratumEndpoint((IPEndPoint) listener.LocalEndpoint,
