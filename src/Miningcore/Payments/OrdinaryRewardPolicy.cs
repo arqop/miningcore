@@ -42,9 +42,10 @@ internal static class OrdinaryRewardPolicy
             && (!RequiresTerms(pool) || share.OrdinaryRewardPolicy!=null);
     }
 
-    internal static string Capture(PoolConfig pool)
+    internal static string Capture(PoolConfig pool, bool includeConfiguredPaymentTerms = false)
     {
-        if(!RequiresTerms(pool))
+        if(!RequiresTerms(pool) &&
+            !(includeConfiguredPaymentTerms && pool.PaymentProcessing?.Enabled == true))
             return null;
 
         var payment=pool.PaymentProcessing;
@@ -86,7 +87,8 @@ internal static class OrdinaryRewardPolicy
     {
         var route=MergedMiningConfigLoader.GetNormalizedConfig(parent);
         if(route is not { Enabled:true } || !string.Equals(route.AuxPoolId,auxiliary.Id,StringComparison.OrdinalIgnoreCase) ||
-            Capture(parent) is not {} p || Capture(auxiliary) is not {} a)
+            Capture(parent, includeConfiguredPaymentTerms: true) is not {} p ||
+            Capture(auxiliary, includeConfiguredPaymentTerms: true) is not {} a)
             throw new InvalidDataException("Merged rewards require both original pool identities and payment terms");
         var pair=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new {
             Parent=p, Auxiliary=a, route.RouteRevision, route.RequireAuxAddress

@@ -8854,7 +8854,7 @@ public class ShareRecorderTests
         new() { Id="ltc-solo", Template=new BitcoinTemplate {Symbol="LTC"},
             PaymentProcessing=new(){Enabled=true,PayoutScheme=PayoutScheme.SOLO},
             Extra=new Dictionary<string,object>{["mergedMining"]=new{enabled=true,auxPoolId="doge-solo"}} },
-        new() { Id="doge-solo", Template=new BitcoinTemplate {Symbol="DOGE"},
+        new() { Id="doge-solo", Coin="ixcoin", Template=new BitcoinTemplate {Symbol="IXC"},
             PaymentProcessing=new(){Enabled=true,PayoutScheme=PayoutScheme.PROP} }
     ];
 
