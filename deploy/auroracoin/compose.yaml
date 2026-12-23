@@ -38,6 +38,7 @@ services:
       - "8890:8890/tcp"
       - "8891:8891/tcp"
       - "8892:8892/tcp"
+      - "8893:8893/tcp"
       - "5555:5555/tcp"
     networks:
       stratum:
@@ -53,6 +54,10 @@ services:
       zetacoin-rpc: {}
       litecoin-rpc: {}
       joulecoin-rpc: {}
+      doriancoin-rpc:
+        ipv4_address: 10.240.16.3
+      dgco-rpc:
+        ipv4_address: 10.240.69.3
       bullion256-rpc:
         ipv4_address: 10.240.14.4
 
@@ -114,6 +119,12 @@ networks:
   joulecoin-rpc:
     external: true
     name: arqop-stack_joulecoin_rpc_backend
+  doriancoin-rpc:
+    external: true
+    name: arqop-stack_doriancoin_rpc_backend
+  dgco-rpc:
+    external: true
+    name: arqop-stack_dgco_rpc_backend
 
   zetacoin-rpc:
     external: true

@@ -21,6 +21,7 @@ public class ScryptCoinTemplateTests : TestBase
     public static IEnumerable<object[]> SupportedTemplates()
     {
         yield return new object[] { "blockchaincoinx", "XCCX" };
+        yield return new object[] { "doriancoin", "DSV" };
         yield return new object[] { "catcoin", "CAT" };
         yield return new object[] { "cyberyen", "CY" };
         yield return new object[] { "ferrite", "FEC" };
@@ -289,6 +290,7 @@ public class ScryptCoinTemplateTests : TestBase
     [InlineData("smileycoin-qubit")]
     [InlineData("smileycoin-groestl")]
     [InlineData("susucoin")]
+    [InlineData("doriancoin")]
     [InlineData("viacoin")]
     [InlineData("worldcoin")]
     public void ReviewedOrdinaryTemplate_RecordsDefaultSafeMask(string key)
@@ -311,7 +313,7 @@ public class ScryptCoinTemplateTests : TestBase
             "auroracoin-sha256", "auroracoin-skein", "butkoin-scrypt",
             "butkoin-sha256", "danecoin", "digibyte-odocrypt",
             "digibyte-qubit", "digibyte-scrypt", "digibyte-sha256",
-            "digibyte-skein", "litecoin-cash", "litecoin-cash-minotaurx",
+            "digibyte-skein", "doriancoin", "litecoin-cash", "litecoin-cash-minotaurx",
             "maza", "maza-minotaurx", "mooncoin", "newyorkcoin", "pepepow",
             "plexhive", "plexhive-minotaurx", "pyrk-scrypt", "pyrk-sha256",
             "pyrk-x11", "skydoge", "smileycoin-groestl", "smileycoin-qubit",

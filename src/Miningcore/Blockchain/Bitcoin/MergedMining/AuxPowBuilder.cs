@@ -190,6 +190,23 @@ internal static class AuxPowBuilder
         return result;
     }
 
+    public static byte[] BuildCoinbaseCommitment(string firstHash, int firstChainId,
+        string secondHash, int secondChainId, string thirdHash, int thirdChainId,
+        string fourthHash, int fourthChainId, string fifthHash, int fifthChainId,
+        string sixthHash, int sixthChainId)
+    {
+        var proof = BuildChainProofs(firstHash, firstChainId, secondHash, secondChainId,
+            thirdHash, thirdChainId, fourthHash, fourthChainId, fifthHash, fifthChainId,
+            sixthHash, sixthChainId);
+        var result = new byte[MergedMiningHeader.Length + 32 + sizeof(uint) + sizeof(uint)];
+        var offset = 0;
+        MergedMiningHeader.CopyTo(result, offset); offset += MergedMiningHeader.Length;
+        CopyCoinbaseRoot(proof.Root, result, offset); offset += proof.Root.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 32); offset += sizeof(uint);
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(offset, sizeof(uint)), 0);
+        return result;
+    }
+
     public static (byte[] Root, byte[][] FirstBranch, int FirstIndex,
         byte[][] SecondBranch, int SecondIndex, byte[][] ThirdBranch, int ThirdIndex,
         byte[][] FourthBranch, int FourthIndex, byte[][] FifthBranch, int FifthIndex)
@@ -232,6 +249,51 @@ internal static class AuxPowBuilder
             BranchFor(indices[0]), indices[0], BranchFor(indices[1]), indices[1],
             BranchFor(indices[2]), indices[2], BranchFor(indices[3]), indices[3],
             BranchFor(indices[4]), indices[4]);
+    }
+
+    public static (byte[] Root, byte[][] FirstBranch, int FirstIndex,
+        byte[][] SecondBranch, int SecondIndex, byte[][] ThirdBranch, int ThirdIndex,
+        byte[][] FourthBranch, int FourthIndex, byte[][] FifthBranch, int FifthIndex,
+        byte[][] SixthBranch, int SixthIndex)
+        BuildChainProofs(string firstHash, int firstChainId, string secondHash, int secondChainId,
+            string thirdHash, int thirdChainId, string fourthHash, int fourthChainId,
+            string fifthHash, int fifthChainId, string sixthHash, int sixthChainId)
+    {
+        var hashes = new[] { firstHash, secondHash, thirdHash, fourthHash, fifthHash, sixthHash };
+        if(hashes.Any(hash => string.IsNullOrEmpty(hash) || hash.Length != 64))
+            throw new ArgumentException("Auxiliary block hashes must contain exactly 32 bytes");
+        var ids = new[] { firstChainId, secondChainId, thirdChainId, fourthChainId, fifthChainId, sixthChainId };
+        if(ids.Distinct().Count() != ids.Length)
+            throw new ArgumentException("Auxiliary chains must have different chain IDs");
+        const uint nonce = 0;
+        const int height = 5;
+        var indices = ids.Select(id => GetExpectedIndex(nonce, (uint) id, height)).ToArray();
+        if(indices.Distinct().Count() != indices.Length)
+            throw new InvalidOperationException("Auxiliary chain IDs collide in the 32-leaf AuxPoW tree");
+        var leaves = Enumerable.Range(0, 32).Select(_ => new byte[32]).ToArray();
+        for(var i = 0; i < hashes.Length; i++)
+            leaves[indices[i]] = AuxiliaryHashToInternalBytes(hashes[i]);
+        var levels = new List<byte[][]> { leaves };
+        while(levels[^1].Length > 1)
+        {
+            var current = levels[^1];
+            var next = new byte[current.Length / 2][];
+            for(var i = 0; i < next.Length; i++)
+                next[i] = DoubleSha256(current[i * 2].Concat(current[i * 2 + 1]).ToArray());
+            levels.Add(next);
+        }
+        var root = levels[^1][0];
+        byte[][] BranchFor(int index)
+        {
+            var branch = new byte[height][];
+            for(var level = 0; level < height; level++)
+                branch[level] = levels[level][(index >> level) ^ 1];
+            return branch;
+        }
+        return (root,
+            BranchFor(indices[0]), indices[0], BranchFor(indices[1]), indices[1],
+            BranchFor(indices[2]), indices[2], BranchFor(indices[3]), indices[3],
+            BranchFor(indices[4]), indices[4], BranchFor(indices[5]), indices[5]);
     }
 
     private static byte[] AuxiliaryHashToInternalBytes(string hash)

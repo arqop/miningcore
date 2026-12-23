@@ -118,6 +118,40 @@ internal static class MergedMiningPayoutPolicy
         return auxiliary;
     }
 
+    internal static PoolConfig ValidateSenary(PoolConfig parent, ClusterConfig cluster)
+    {
+        var merged = MergedMiningConfigLoader.GetNormalizedConfig(parent);
+        if(merged?.Enabled != true || string.IsNullOrWhiteSpace(merged.SenaryAuxPoolId))
+            return null;
+        if(string.IsNullOrWhiteSpace(merged.AuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.SecondaryAuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.TertiaryAuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.QuaternaryAuxPoolId) ||
+           string.IsNullOrWhiteSpace(merged.QuinaryAuxPoolId))
+            throw new PoolStartupException("The sixth merged-mining child requires all five preceding children", parent.Id);
+        if(new[] { merged.AuxiliaryChainId, merged.SecondaryAuxiliaryChainId, merged.TertiaryAuxiliaryChainId, merged.QuaternaryAuxiliaryChainId, merged.QuinaryAuxiliaryChainId, merged.SenaryAuxiliaryChainId }.Distinct().Count() != 6)
+            throw new PoolStartupException("Merged-mining auxiliary children must use different chain IDs", parent.Id);
+        var auxiliary = cluster.Pools.FirstOrDefault(pool =>
+            string.Equals(pool.Id, merged.SenaryAuxPoolId, StringComparison.OrdinalIgnoreCase));
+        if(auxiliary == null || !auxiliary.Enabled || !auxiliary.AuxiliaryOnly ||
+           auxiliary.EnableInternalStratum == true)
+            throw new PoolStartupException($"Merged-mining senary auxiliary pool '{merged.SenaryAuxPoolId}' must exist, be enabled, and have no standalone Stratum listener", parent.Id);
+        EnsurePaymentProcessing(auxiliary, "senary auxiliary");
+        if(auxiliary.Template is not BitcoinTemplate coin ||
+           !string.Equals(coin.Symbol, merged.SenaryAuxiliarySymbol, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException($"Merged-mining senary auxiliary pool '{auxiliary.Id}' must use {merged.SenaryAuxiliarySymbol}", parent.Id);
+        if(string.IsNullOrWhiteSpace(auxiliary.Address) || auxiliary.Daemons == null || auxiliary.Daemons.Length == 0)
+            throw new PoolStartupException($"Merged-mining senary auxiliary pool '{auxiliary.Id}' requires a pool address and daemon", parent.Id);
+        if(!MergedMiningPasswordParser.IsValidAddressParameter(merged.SenaryAddressParameter) ||
+           merged.SenaryAddressParameter.Equals(merged.AddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.SenaryAddressParameter.Equals(merged.SecondaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.SenaryAddressParameter.Equals(merged.TertiaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.SenaryAddressParameter.Equals(merged.QuaternaryAddressParameter, StringComparison.OrdinalIgnoreCase) ||
+           merged.SenaryAddressParameter.Equals(merged.QuinaryAddressParameter, StringComparison.OrdinalIgnoreCase))
+            throw new PoolStartupException("mergedMining.senaryAddressParameter is invalid or duplicates another payout parameter", parent.Id);
+        return auxiliary;
+    }
+
     internal static PoolConfig Validate(PoolConfig parent, ClusterConfig cluster,
         bool requireAssignedTemplates)
     {

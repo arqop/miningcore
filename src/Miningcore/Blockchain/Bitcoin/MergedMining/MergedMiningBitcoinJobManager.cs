@@ -95,21 +95,25 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
     private PoolConfig tertiaryAuxiliaryPoolConfig;
     private PoolConfig quaternaryAuxiliaryPoolConfig;
     private PoolConfig quinaryAuxiliaryPoolConfig;
+    private PoolConfig senaryAuxiliaryPoolConfig;
     private BitcoinTemplate parentCoin;
     private BitcoinTemplate auxiliaryCoin;
     private BitcoinTemplate secondaryAuxiliaryCoin;
     private BitcoinTemplate tertiaryAuxiliaryCoin;
     private BitcoinTemplate quaternaryAuxiliaryCoin;
     private BitcoinTemplate quinaryAuxiliaryCoin;
+    private BitcoinTemplate senaryAuxiliaryCoin;
     private RpcClient auxiliaryRpc;
     private RpcClient secondaryAuxiliaryRpc;
     private RpcClient tertiaryAuxiliaryRpc;
     private RpcClient quaternaryAuxiliaryRpc;
     private RpcClient quinaryAuxiliaryRpc;
+    private RpcClient senaryAuxiliaryRpc;
     private AuxBlockTemplate startupSecondaryAuxiliaryTemplate;
     private AuxBlockTemplate startupTertiaryAuxiliaryTemplate;
     private AuxBlockTemplate startupQuaternaryAuxiliaryTemplate;
     private AuxBlockTemplate startupQuinaryAuxiliaryTemplate;
+    private AuxBlockTemplate startupSenaryAuxiliaryTemplate;
     private readonly AuxiliaryTemplateStateMachine auxiliaryTemplateState = new();
     internal AuxBlockTemplate StartupAuxiliaryTemplate =>
         auxiliaryTemplateState.StartupTemplate;
@@ -123,6 +127,8 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
     private readonly AuxiliaryAddressValidationCache validatedQuaternaryAuxiliaryAddresses =
         new(ValidatedAuxiliaryAddressCacheCapacity);
     private readonly AuxiliaryAddressValidationCache validatedQuinaryAuxiliaryAddresses =
+        new(ValidatedAuxiliaryAddressCacheCapacity);
+    private readonly AuxiliaryAddressValidationCache validatedSenaryAuxiliaryAddresses =
         new(ValidatedAuxiliaryAddressCacheCapacity);
     private readonly object candidateOperationsLock = new();
     private readonly Dictionary<long, TaskCompletionSource<bool>> candidateOperations = new();
@@ -239,6 +245,11 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             template = job.QuinaryAuxiliaryBlockTemplate;
             difficulty = job.QuinaryAuxiliaryDifficulty;
         }
+        else if(string.Equals(senaryAuxiliaryPoolConfig?.Id, auxiliaryPoolId, StringComparison.OrdinalIgnoreCase))
+        {
+            template = job.SenaryAuxiliaryBlockTemplate;
+            difficulty = job.SenaryAuxiliaryDifficulty;
+        }
         else
             return false;
         if(template == null || !double.IsFinite(difficulty) || difficulty <= 0)
@@ -256,6 +267,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         tertiaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateTertiary(pc, cc);
         quaternaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuaternary(pc, cc);
         quinaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuinary(pc, cc);
+        senaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateSenary(pc, cc);
         parentCoin = pc.Template.As<BitcoinTemplate>();
         base.Configure(pc, cc);
 
@@ -268,6 +280,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         tertiaryAuxiliaryCoin = tertiaryAuxiliaryPoolConfig?.Template as BitcoinTemplate;
         quaternaryAuxiliaryCoin = quaternaryAuxiliaryPoolConfig?.Template as BitcoinTemplate;
         quinaryAuxiliaryCoin = quinaryAuxiliaryPoolConfig?.Template as BitcoinTemplate;
+        senaryAuxiliaryCoin = senaryAuxiliaryPoolConfig?.Template as BitcoinTemplate;
         usesPairedAccounting = ShareRelay.UsesPooledAccounting(pc, auxiliaryPoolConfig);
         rewardTerms = Payments.OrdinaryRewardPolicy.Merged(pc, auxiliaryPoolConfig);
 
@@ -295,6 +308,8 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             quaternaryAuxiliaryRpc = new RpcClient(quaternaryAuxiliaryPoolConfig.Daemons.First(), serializerSettings, messageBus, quaternaryAuxiliaryPoolConfig.Id);
         if(quinaryAuxiliaryPoolConfig != null)
             quinaryAuxiliaryRpc = new RpcClient(quinaryAuxiliaryPoolConfig.Daemons.First(), serializerSettings, messageBus, quinaryAuxiliaryPoolConfig.Id);
+        if(senaryAuxiliaryPoolConfig != null)
+            senaryAuxiliaryRpc = new RpcClient(senaryAuxiliaryPoolConfig.Daemons.First(), serializerSettings, messageBus, senaryAuxiliaryPoolConfig.Id);
     }
 
     protected override async Task EnsureDaemonsSynchedAsync(CancellationToken ct)
@@ -371,11 +386,21 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                         throw new PoolStartupException($"{quinaryAuxiliaryCoin.Name} auxiliary RPC returned chain ID {freshQuinaryTemplate.ChainId}; expected {quinaryId}", poolConfig.Id);
                 }
 
+                AuxBlockTemplate freshSenaryTemplate = null;
+                if(senaryAuxiliaryPoolConfig != null)
+                {
+                    freshSenaryTemplate = await GetSenaryAuxBlockTemplateAsync(ct, AuxiliaryStartupTimeout);
+                    if(freshSenaryTemplate == null && !mergedMiningConfig.SenaryOptional) { PublishAuxiliaryTemplateState(auxiliaryTemplateState.ReportUnavailable()); continue; }
+                    if(mergedMiningConfig.SenaryAuxiliaryChainId is int senaryId && freshSenaryTemplate.ChainId != senaryId)
+                        throw new PoolStartupException($"{senaryAuxiliaryCoin.Name} auxiliary RPC returned chain ID {freshSenaryTemplate.ChainId}; expected {senaryId}", poolConfig.Id);
+                }
+
                 CacheStartupAuxiliaryTemplate(freshTemplate);
                 startupSecondaryAuxiliaryTemplate = freshSecondaryTemplate;
                 startupTertiaryAuxiliaryTemplate = freshTertiaryTemplate;
                 startupQuaternaryAuxiliaryTemplate = freshQuaternaryTemplate;
                 startupQuinaryAuxiliaryTemplate = freshQuinaryTemplate;
+                startupSenaryAuxiliaryTemplate = freshSenaryTemplate;
                 // A parseable daemon response is not yet a usable mining template.
                 // Keep availability false until UpdateJob successfully constructs and
                 // installs the first merged-mining job from it.
@@ -437,6 +462,19 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             var method = mergedMiningConfig.QuinaryLegacyGetAuxBlock ? "getauxblock" : CreateAuxBlock;
             var args = mergedMiningConfig.QuinaryLegacyGetAuxBlock ? Array.Empty<object>() : new object[] { quinaryAuxiliaryPoolConfig.Address };
             var response = await quinaryAuxiliaryRpc.ExecuteAsync<AuxBlockTemplate>(logger, method, cts.Token, args);
+            return response?.Error == null ? response?.Response : null;
+        }
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested) { return null; }
+    }
+
+    private async Task<AuxBlockTemplate> GetSenaryAuxBlockTemplateAsync(CancellationToken ct, TimeSpan timeout)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(timeout);
+        try
+        {
+            var method = mergedMiningConfig.SenaryLegacyGetAuxBlock ? "getauxblock" : CreateAuxBlock;
+            var args = mergedMiningConfig.SenaryLegacyGetAuxBlock ? Array.Empty<object>() : new object[] { senaryAuxiliaryPoolConfig.Address };
+            var response = await senaryAuxiliaryRpc.ExecuteAsync<AuxBlockTemplate>(logger, method, cts.Token, args);
             return response?.Error == null ? response?.Response : null;
         }
         catch(OperationCanceledException) when(!ct.IsCancellationRequested) { return null; }
@@ -671,6 +709,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             var previousTertiaryAuxiliaryTemplate = previousJob?.TertiaryAuxiliaryBlockTemplate ?? startupTertiaryAuxiliaryTemplate;
             var previousQuaternaryAuxiliaryTemplate = previousJob?.QuaternaryAuxiliaryBlockTemplate ?? startupQuaternaryAuxiliaryTemplate;
             var previousQuinaryAuxiliaryTemplate = previousJob?.QuinaryAuxiliaryBlockTemplate ?? startupQuinaryAuxiliaryTemplate;
+            var previousSenaryAuxiliaryTemplate = previousJob?.SenaryAuxiliaryBlockTemplate ?? startupSenaryAuxiliaryTemplate;
             var shouldRefreshAuxiliaryTemplate = ShouldRefreshAuxiliaryTemplate(via,
                 previousAuxiliaryTemplate != null);
             AuxBlockTemplate auxiliaryTemplate;
@@ -803,6 +842,18 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 quinaryAuxiliaryChange = ClassifyAuxiliaryTemplateChange(previousQuinaryAuxiliaryTemplate, quinaryAuxiliaryTemplate);
             }
 
+            var senaryAuxiliaryTemplate = previousSenaryAuxiliaryTemplate;
+            var senaryAuxiliaryChange = AuxiliaryTemplateChange.None;
+            if(senaryAuxiliaryPoolConfig != null && shouldRefreshAuxiliaryTemplate)
+            {
+                var fresh = await GetSenaryAuxBlockTemplateAsync(ct, previousSenaryAuxiliaryTemplate == null ? AuxiliaryStartupTimeout : GetAuxiliaryTemplatePollTimeout());
+                ct.ThrowIfCancellationRequested();
+                if(fresh != null && mergedMiningConfig.SenaryAuxiliaryChainId is int senaryId && fresh.ChainId != senaryId) throw new PoolStartupException($"{senaryAuxiliaryCoin.Name} auxiliary RPC returned chain ID {fresh.ChainId}; expected {senaryId}", poolConfig.Id);
+                if(fresh != null) senaryAuxiliaryTemplate = fresh;
+                else if(senaryAuxiliaryTemplate == null && !mergedMiningConfig.SenaryOptional) { PublishAuxiliaryTemplateState(auxiliaryTemplateState.ReportUnavailable()); return (false, PreserveForceForVerifiedJob(forceUpdate, ct)); }
+                senaryAuxiliaryChange = ClassifyAuxiliaryTemplateChange(previousSenaryAuxiliaryTemplate, senaryAuxiliaryTemplate);
+            }
+
             var parentIsNew = IsNewParentTemplate(previousJob?.BlockTemplate, blockTemplate);
 
             var auxiliaryChange = ClassifyAuxiliaryTemplateChange(
@@ -812,6 +863,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             var tertiaryAuxiliaryIsNew = tertiaryAuxiliaryChange != AuxiliaryTemplateChange.None;
             var quaternaryAuxiliaryIsNew = quaternaryAuxiliaryChange != AuxiliaryTemplateChange.None;
             var quinaryAuxiliaryIsNew = quinaryAuxiliaryChange != AuxiliaryTemplateChange.None;
+            var senaryAuxiliaryIsNew = senaryAuxiliaryChange != AuxiliaryTemplateChange.None;
 
             if(parentIsNew)
                 messageBus.NotifyChainHeight(poolConfig.Id, blockTemplate.Height, poolConfig.Template);
@@ -828,15 +880,15 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
             if(quaternaryAuxiliaryChange == AuxiliaryTemplateChange.ChainTip) messageBus.NotifyChainHeight(quaternaryAuxiliaryPoolConfig.Id, quaternaryAuxiliaryTemplate.Height, quaternaryAuxiliaryPoolConfig.Template);
             if(quinaryAuxiliaryChange == AuxiliaryTemplateChange.ChainTip) messageBus.NotifyChainHeight(quinaryAuxiliaryPoolConfig.Id, quinaryAuxiliaryTemplate.Height, quinaryAuxiliaryPoolConfig.Template);
-            if(parentIsNew || auxiliaryIsNew || secondaryAuxiliaryIsNew || tertiaryAuxiliaryIsNew || quaternaryAuxiliaryIsNew || forceUpdate)
-            if(parentIsNew || auxiliaryIsNew || secondaryAuxiliaryIsNew || tertiaryAuxiliaryIsNew || quaternaryAuxiliaryIsNew || quinaryAuxiliaryIsNew || forceUpdate)
+            if(senaryAuxiliaryChange == AuxiliaryTemplateChange.ChainTip) messageBus.NotifyChainHeight(senaryAuxiliaryPoolConfig.Id, senaryAuxiliaryTemplate.Height, senaryAuxiliaryPoolConfig.Template);
+            if(parentIsNew || auxiliaryIsNew || secondaryAuxiliaryIsNew || tertiaryAuxiliaryIsNew || quaternaryAuxiliaryIsNew || quinaryAuxiliaryIsNew || senaryAuxiliaryIsNew || forceUpdate)
             {
                 MergedMiningBitcoinJob job;
 
                 try
                 {
                     job = CreateMergedMiningJob(blockTemplate, auxiliaryTemplate,
-                        secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate, quaternaryAuxiliaryTemplate, quinaryAuxiliaryTemplate);
+                        secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate, quaternaryAuxiliaryTemplate, quinaryAuxiliaryTemplate, senaryAuxiliaryTemplate);
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException)
                 {
@@ -893,7 +945,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
             // Every successful forced path installed a verified job above, so
             // retaining Force here is the intentional existing-work rebroadcast.
-            return (parentIsNew || auxiliaryIsNew || secondaryAuxiliaryIsNew || tertiaryAuxiliaryIsNew || quaternaryAuxiliaryIsNew || quinaryAuxiliaryIsNew, forceUpdate);
+            return (parentIsNew || auxiliaryIsNew || secondaryAuxiliaryIsNew || tertiaryAuxiliaryIsNew || quaternaryAuxiliaryIsNew || quinaryAuxiliaryIsNew || senaryAuxiliaryIsNew, forceUpdate);
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested)
         {
@@ -953,9 +1005,26 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             quaternaryAuxiliaryTemplate, quinaryAuxiliaryTemplate);
     }
 
+    protected virtual MergedMiningBitcoinJob CreateMergedMiningJob(BlockTemplate blockTemplate,
+        AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,
+        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate,
+        AuxBlockTemplate quinaryAuxiliaryTemplate, AuxBlockTemplate senaryAuxiliaryTemplate)
+    {
+        if(senaryAuxiliaryTemplate == null)
+            return CreateMergedMiningJob(blockTemplate, auxiliaryTemplate,
+                secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate,
+                quaternaryAuxiliaryTemplate, quinaryAuxiliaryTemplate);
+
+        return CreateMergedMiningJobCore(blockTemplate, auxiliaryTemplate,
+            secondaryAuxiliaryTemplate, tertiaryAuxiliaryTemplate,
+            quaternaryAuxiliaryTemplate, quinaryAuxiliaryTemplate,
+            senaryAuxiliaryTemplate);
+    }
+
     private MergedMiningBitcoinJob CreateMergedMiningJobCore(BlockTemplate blockTemplate,
         AuxBlockTemplate auxiliaryTemplate, AuxBlockTemplate secondaryAuxiliaryTemplate,
-        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate, AuxBlockTemplate quinaryAuxiliaryTemplate)
+        AuxBlockTemplate tertiaryAuxiliaryTemplate, AuxBlockTemplate quaternaryAuxiliaryTemplate, AuxBlockTemplate quinaryAuxiliaryTemplate,
+        AuxBlockTemplate senaryAuxiliaryTemplate = null)
     {
         var job = new MergedMiningBitcoinJob();
         job.InitMerged(blockTemplate, auxiliaryTemplate, secondaryAuxiliaryTemplate,
@@ -965,7 +1034,9 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             extraPoolConfig, clusterConfig, clock, poolAddressDestination, network, isPoS,
             ShareMultiplier, parentCoin.CoinbaseHasherValue, parentCoin.HeaderHasherValue,
             !isPoS ? parentCoin.BlockHasherValue :
-                parentCoin.PoSBlockHasherValue ?? parentCoin.BlockHasherValue);
+                parentCoin.PoSBlockHasherValue ?? parentCoin.BlockHasherValue,
+            senaryAuxiliaryBlockTemplate: senaryAuxiliaryTemplate,
+            senaryAuxiliaryChainId: mergedMiningConfig.SenaryAuxiliaryChainId ?? 8260);
         return job;
     }
 
@@ -1125,6 +1196,25 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         else if(validation == AuxiliaryAddressValidation.Invalid)
             validatedQuinaryAuxiliaryAddresses.Remove(address);
         else if(validatedQuinaryAuxiliaryAddresses.Contains(address))
+            validation = AuxiliaryAddressValidation.Valid;
+        return validation;
+    }
+
+    internal async Task<AuxiliaryAddressValidation> ValidateSenaryAuxiliaryAddressAsync(
+        string address, CancellationToken ct)
+    {
+        if(senaryAuxiliaryPoolConfig == null || string.IsNullOrWhiteSpace(address))
+            return AuxiliaryAddressValidation.Invalid;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(AuxiliaryAddressValidationTimeout);
+        var result = await senaryAuxiliaryRpc.ExecuteAsync<ValidateAddressResponse>(logger,
+            BitcoinCommands.ValidateAddress, cts.Token, new[] { address });
+        var validation = ClassifyAuxiliaryAddressValidation(result);
+        if(validation == AuxiliaryAddressValidation.Valid)
+            validatedSenaryAuxiliaryAddresses.Add(address);
+        else if(validation == AuxiliaryAddressValidation.Invalid)
+            validatedSenaryAuxiliaryAddresses.Remove(address);
+        else if(validatedSenaryAuxiliaryAddresses.Contains(address))
             validation = AuxiliaryAddressValidation.Valid;
         return validation;
     }
@@ -1368,6 +1458,12 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 var qs = CreateQuinaryAuxiliaryShareProjection(context, result, share, now);
                 if(ShareAccounting.UsesPps(quinaryAuxiliaryPoolConfig)) { qs.AccountingId = ShareAccounting.CreateId(); qs.AccountingRole = ShareAccountingRole.Single; qs.RewardBasisSatoshis = checked((long) result.QuinaryAuxiliaryBlockTemplate.CoinbaseValue); ShareAccounting.AttachPpsCreditEvidence(quinaryAuxiliaryPoolConfig, qs); }
                 messageBus.SendMessage(qs);
+            }
+            if(senaryAuxiliaryPoolConfig != null && result.SenaryAuxiliaryBlockTemplate != null)
+            {
+                var senaryShare = CreateSenaryAuxiliaryShareProjection(context, result, share, now);
+                if(ShareAccounting.UsesPps(senaryAuxiliaryPoolConfig)) { senaryShare.AccountingId = ShareAccounting.CreateId(); senaryShare.AccountingRole = ShareAccountingRole.Single; senaryShare.RewardBasisSatoshis = checked((long) result.SenaryAuxiliaryBlockTemplate.CoinbaseValue); ShareAccounting.AttachPpsCreditEvidence(senaryAuxiliaryPoolConfig, senaryShare); }
+                messageBus.SendMessage(senaryShare);
             }
             share.SetPersistenceAdmission(statisticalShare.PersistenceAdmission);
             share.StatisticalRecordEmitted = true;
@@ -1614,6 +1710,35 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         };
     }
 
+    private Share CreateSenaryAuxiliaryShareProjection(
+        MergedMiningBitcoinWorkerContext context, MergedMiningShareResult result,
+        Share parent, DateTime created)
+    {
+        var parentMultiplier = parentCoin.ShareMultiplier;
+        var auxiliaryMultiplier = senaryAuxiliaryCoin.ShareMultiplier;
+        if(!double.IsFinite(parentMultiplier) || parentMultiplier <= 0 ||
+           !double.IsFinite(auxiliaryMultiplier) || auxiliaryMultiplier <= 0)
+            throw new InvalidDataException(
+                "Merged-mining templates require positive finite share multipliers");
+
+        return new Share
+        {
+            PoolId = senaryAuxiliaryPoolConfig.Id,
+            Miner = context.SenaryAuxiliaryMiner,
+            Worker = parent.Worker,
+            UserAgent = parent.UserAgent,
+            IpAddress = parent.IpAddress,
+            Source = parent.Source,
+            Difficulty = parent.Difficulty * parentMultiplier / auxiliaryMultiplier,
+            ShareDifficulty = parent.ShareDifficulty,
+            ActualDifficulty = parent.ShareDifficulty / auxiliaryMultiplier,
+            SessionId = parent.SessionId,
+            BlockHeight = result.SenaryAuxiliaryBlockTemplate.Height,
+            NetworkDifficulty = result.SenaryAuxiliaryDifficulty,
+            Created = created,
+        };
+    }
+
     private static async Task<bool[]> ExecuteCandidateOperationAsync(
         Func<CancellationToken, Task<bool[]>> operation, Task startSignal)
     {
@@ -1634,6 +1759,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         Task<bool> tertiaryAuxiliarySubmission = null;
         Task<bool> quaternaryAuxiliarySubmission = null;
         Task<bool> quinaryAuxiliarySubmission = null;
+        Task<bool> senaryAuxiliarySubmission = null;
 
         if(share.IsBlockCandidate && !(result.PooledAdmissionFailed && RequiresCandidateAdmission(poolConfig)))
         {
@@ -1652,6 +1778,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
             tertiaryAuxiliarySubmission = SubmitTertiaryAuxiliaryBlockAsync(worker, context, result, operationToken);
         if(!string.IsNullOrEmpty(result.QuaternaryAuxPowHex)) quaternaryAuxiliarySubmission = SubmitQuaternaryAuxiliaryBlockAsync(worker, context, result, operationToken);
         if(!string.IsNullOrEmpty(result.QuinaryAuxPowHex)) quinaryAuxiliarySubmission = SubmitQuinaryAuxiliaryBlockAsync(worker, context, result, operationToken);
+        if(!string.IsNullOrEmpty(result.SenaryAuxPowHex)) senaryAuxiliarySubmission = SubmitSenaryAuxiliaryBlockAsync(worker, context, result, operationToken);
 
         var blockFoundSignaled = 0;
         async Task<bool> TrackAcceptedSubmissionAsync(Task<bool> submission)
@@ -1664,7 +1791,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         }
 
         var submissions = new Task<bool>[] { parentSubmission, auxiliarySubmission,
-                secondaryAuxiliarySubmission, tertiaryAuxiliarySubmission, quaternaryAuxiliarySubmission, quinaryAuxiliarySubmission }
+                secondaryAuxiliarySubmission, tertiaryAuxiliarySubmission, quaternaryAuxiliarySubmission, quinaryAuxiliarySubmission, senaryAuxiliarySubmission }
             .Where(x => x != null)
             .Select(TrackAcceptedSubmissionAsync)
             .ToArray();
@@ -2403,6 +2530,66 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
 
         await blockCandidateRecorder.PersistBlockCandidateAsync(auxiliaryShare);
         logger.Info(() => $"{quinaryAuxiliaryCoin.Name} auxiliary daemon accepted block {template.Height} [{template.Hash}]; coinbase reconciliation queued");
+        return accepted;
+    }
+
+    private async Task<bool> SubmitSenaryAuxiliaryBlockAsync(StratumConnection worker,
+        MergedMiningBitcoinWorkerContext context, MergedMiningShareResult result,
+        CancellationToken ct)
+    {
+        var template = result.SenaryAuxiliaryBlockTemplate;
+        var miner = context.SenaryAuxiliaryMiner;
+        logger.Info(() => $"Submitting {senaryAuxiliaryCoin.Name} auxiliary block {template.Height} [{template.Hash}]");
+
+        var submitResponse = await senaryAuxiliaryRpc.ExecuteAsync<JToken>(logger,
+            "submitauxblock", ct, new object[] { template.Hash, result.SenaryAuxPowHex });
+        var submissionResult = ClassifyAuxiliarySubmissionResponse(submitResponse);
+        var accepted = submissionResult == AuxiliarySubmissionResult.Accepted;
+        var uncertain = false;
+
+        if(RequiresAuxiliaryProofLookup(submissionResult) &&
+           submissionResult == AuxiliarySubmissionResult.Ambiguous)
+        {
+            var lookupResult = await GetAuxiliaryBlockLookupResultAsync(template.Hash,
+                result.ParentHeaderHex, ct, senaryAuxiliaryRpc);
+            (accepted, uncertain) = ClassifyAuxiliarySubmissionOutcome(
+                submissionResult, lookupResult);
+        }
+
+        if(!accepted && !uncertain)
+        {
+            logger.Warn("{0} auxiliary block {1} [{2}] was not accepted",
+                senaryAuxiliaryCoin.Name, template.Height,
+                RpcConsumerDiagnostics.BlockHash(template.Hash));
+            return false;
+        }
+
+        var auxiliaryShare = new Share
+        {
+            PoolId = senaryAuxiliaryPoolConfig.Id,
+            Miner = miner,
+            Worker = context.Worker,
+            UserAgent = context.UserAgent,
+            IpAddress = worker.RemoteEndpoint?.Address?.ToString(),
+            Source = clusterConfig.ClusterName,
+            Difficulty = result.Share.Difficulty,
+            ShareDifficulty = result.Share.ShareDifficulty,
+            ActualDifficulty = result.Share.ActualDifficulty,
+            NetworkDifficulty = result.SenaryAuxiliaryDifficulty,
+            BlockHeight = template.Height,
+            BlockHash = template.Hash,
+            BlockType = uncertain ? "auxpow-claim" : "auxpow",
+            IsBlockCandidate = true,
+            BlockOnly = true,
+            TransactionConfirmationData = uncertain
+                ? AuxPowBlockConfirmation.CreateClaim(template.Hash, result.ParentHeaderHex)
+                : AuxPowBlockConfirmation.CreatePending(template.Hash),
+            SessionId = context.SessionId,
+            Created = clock.Now,
+        };
+
+        await blockCandidateRecorder.PersistBlockCandidateAsync(auxiliaryShare);
+        logger.Info(() => $"{senaryAuxiliaryCoin.Name} auxiliary daemon accepted block {template.Height} [{template.Hash}]; coinbase reconciliation queued");
         return accepted;
     }
 

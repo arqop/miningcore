@@ -39,6 +39,7 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
     private PoolConfig tertiaryAuxiliaryPoolConfig;
     private PoolConfig quaternaryAuxiliaryPoolConfig;
     private PoolConfig quinaryAuxiliaryPoolConfig;
+    private PoolConfig senaryAuxiliaryPoolConfig;
 
     private bool MergedMiningEnabled => mergedMiningConfig?.Enabled == true;
 
@@ -77,6 +78,7 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
         tertiaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateTertiary(pc, cc);
         quaternaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuaternary(pc, cc);
         quinaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateQuinary(pc, cc);
+        senaryAuxiliaryPoolConfig = MergedMiningPayoutPolicy.ValidateSenary(pc, cc);
         base.Configure(pc, cc);
     }
 
@@ -125,6 +127,10 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
             ? null
             : MergedMiningPasswordParser.GetValue(password,
                 mergedMiningConfig.QuinaryAddressParameter);
+        var senaryAuxiliaryAddress = senaryAuxiliaryPoolConfig == null
+            ? null
+            : MergedMiningPasswordParser.GetValue(password,
+                mergedMiningConfig.SenaryAddressParameter);
 
         var quaternaryAuxiliaryAddress = quaternaryAuxiliaryPoolConfig == null
             ? null
@@ -242,6 +248,24 @@ public class MergedMiningBitcoinPool : BitcoinPool, IAuxiliaryMiningMetricsProvi
                 throw new StratumException(StratumError.Other, "quinary auxiliary payout-address validation is temporarily unavailable");
             }
             mergedContext.QuinaryAuxiliaryMiner = quinaryAuxiliaryAddress;
+        }
+
+        if(senaryAuxiliaryPoolConfig != null)
+        {
+            senaryAuxiliaryAddress = ResolveAuxiliaryAddress(senaryAuxiliaryAddress, senaryAuxiliaryPoolConfig,
+                mergedMiningConfig.SenaryAddressParameter);
+            var validation = await mergedManager.ValidateSenaryAuxiliaryAddressAsync(senaryAuxiliaryAddress, ct);
+            if(validation == AuxiliaryAddressValidation.Invalid)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.Invalid, mergedMiningConfig.SenaryAuxPoolId);
+                return false;
+            }
+            if(validation == AuxiliaryAddressValidation.Unavailable)
+            {
+                PublishAttributionRejection(MergedMiningAttributionRejection.ValidationUnavailable, mergedMiningConfig.SenaryAuxPoolId);
+                throw new StratumException(StratumError.Other, "senary auxiliary payout-address validation is temporarily unavailable");
+            }
+            mergedContext.SenaryAuxiliaryMiner = senaryAuxiliaryAddress;
         }
 
         if(directDestination != null)

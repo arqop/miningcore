@@ -239,7 +239,7 @@
         "enabled": true,
         "auxPoolId": "ixcoin-auxiliary-pplns",
         "addressParameter": "ixc",
-        "requireAuxAddress": true,
+        "requireAuxAddress": false,
         "legacyGetAuxBlock": true,
         "auxiliaryTemplatePollTimeoutMs": 1000,
         "secondaryAuxPoolId": "terracoin-auxiliary-pplns",
@@ -259,7 +259,13 @@
         "quinaryAddressParameter": "clc2",
         "quinaryAuxiliarySymbol": "CLC2",
         "quinaryAuxiliaryChainId": 16,
-        "quinaryLegacyGetAuxBlock": false
+        "quinaryLegacyGetAuxBlock": false,
+        "senaryAuxPoolId": "dgco-auxiliary-pplns",
+        "senaryAddressParameter": "dgco",
+        "senaryAuxiliarySymbol": "DGCO",
+        "senaryAuxiliaryChainId": 8260,
+        "senaryLegacyGetAuxBlock": false,
+        "senaryOptional": true
       },
       "addressType": "BechSegwit",
       "soloCoinbasePayout": true
@@ -757,6 +763,98 @@
       },
       "addressType": "BechSegwit",
       "bechPrefix": "bul"
+    },
+    {
+      "id": "doriancoin-scrypt-pplns",
+      "enabled": true,
+      "coin": "doriancoin",
+      "address": "dsv1qkkwjt76r4a9fhx9q4j5e7q2488tkahljtk4csn",
+      "rewardRecipients": [
+        {
+          "address": "dsv1qkkwjt76r4a9fhx9q4j5e7q2488tkahljtk4csn",
+          "percentage": 1
+        }
+      ],
+      "enableInternalStratum": true,
+      "blockRefreshInterval": 1000,
+      "jobRebroadcastTimeout": 10,
+      "clientConnectionTimeout": 600,
+      "vardiffIdleSweepInterval": 30,
+      "banning": {
+        "enabled": true,
+        "time": 600,
+        "invalidPercent": 50,
+        "checkThreshold": 50
+      },
+      "ports": {
+        "8893": {
+          "name": "DSV-SCRYPT",
+          "listenAddress": "*",
+          "difficulty": 0.001,
+          "varDiff": {
+            "minDiff": 1e-05,
+            "targetTime": 15,
+            "retargetTime": 90,
+            "variancePercent": 30
+          }
+        }
+      },
+      "paymentProcessing": {
+        "enabled": true,
+        "minimumPayment": 1.0,
+        "payoutScheme": "PPLNS",
+        "payoutSchemeConfig": {
+          "factor": 2.0
+        }
+      },
+      "hasLegacyDaemon": true,
+      "daemons": [
+        {
+          "host": "doriancoin",
+          "port": 1950,
+          "user": "${DORIANCOIN_RPC_USER}",
+          "password": "${DORIANCOIN_RPC_PASSWORD}"
+        }
+      ]
+    },
+    {
+      "id": "dgco-auxiliary-pplns",
+      "enabled": true,
+      "coin": "dgco",
+      "address": "DQh6jniE7TrwH4FkNemKNQ552nefvU5sRp",
+      "rewardRecipients": [
+        {
+          "address": "DQh6jniE7TrwH4FkNemKNQ552nefvU5sRp",
+          "percentage": 1
+        }
+      ],
+      "enableInternalStratum": true,
+      "blockRefreshInterval": 1000,
+      "jobRebroadcastTimeout": 10,
+      "clientConnectionTimeout": 600,
+      "vardiffIdleSweepInterval": 30,
+      "banning": {
+        "enabled": true,
+        "time": 600,
+        "invalidPercent": 50,
+        "checkThreshold": 50
+      },
+      "paymentProcessing": {
+        "enabled": true,
+        "minimumPayment": 1.0,
+        "payoutScheme": "PPLNS",
+        "payoutSchemeConfig": {
+          "factor": 2.0
+        }
+      },
+      "daemons": [
+        {
+          "host": "dgco",
+          "port": 7998,
+          "user": "${DGCO_RPC_USER}",
+          "password": "${DGCO_RPC_PASSWORD}"
+        }
+      ]
     }
   ],
   "coinTemplates": [

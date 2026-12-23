@@ -1165,6 +1165,48 @@
         "explorerTxLink": "https://dogechain.info/tx/{0}",
         "explorerAccountLink": "https://dogechain.info/address/{0}"
     },
+    "doriancoin": {
+        "name": "Doriancoin",
+        "canonicalName": "Doriancoin",
+        "symbol": "DSV",
+        "family": "bitcoin",
+        "website": "https://doriancoin.com/",
+        "github": "https://github.com/doriancoin-project/doriancoin",
+        "coinbaseHasher": {
+            "hash": "sha256d"
+        },
+        "headerHasher": {
+            "hash": "scrypt",
+            "args": [
+                1024,
+                1
+            ]
+        },
+        "blockHasher": {
+            "hash": "reverse",
+            "args": [
+                {
+                    "hash": "sha256d"
+                }
+            ]
+        },
+        "hasMWEB": true,
+        "versionRollingMask": "0x1fffe000",
+        "versionRollingConsensusMask": "0x00000f00",
+        "networkHashrateTargetBlockTime": 150,
+        "shareMultiplier": 65536,
+        "explorerBlockLink": "https://explorer.doriancoin.com/block/$hash$",
+        "explorerTxLink": "https://explorer.doriancoin.com/tx/{0}"
+    },
+    "dgco": {
+        "name": "Digitalcoin",
+        "canonicalName": "Digitalcoin",
+        "symbol": "DGCO",
+        "family": "bitcoin",
+        "coinbaseHasher": { "hash": "sha256d" },
+        "headerHasher": { "hash": "sha256d" },
+        "blockHasher": { "hash": "reverse", "args": [{ "hash": "sha256d" }] }
+    },
     "mydogecoin": {
         "name": "Mydogecoin",
         "canonicalName": "Mydogecoin",

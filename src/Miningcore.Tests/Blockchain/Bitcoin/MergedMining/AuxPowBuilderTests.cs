@@ -92,6 +92,33 @@ public class AuxPowBuilderTests
     }
 
     [Fact]
+    public void BuildChainProofs_UsesThirtyTwoLeafTreeForSixChildrenIncludingDgco()
+    {
+        const string first = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        const string second = "101112131415161718191a1b1c1d1e1f000102030405060708090a0b0c0d0e0f";
+        const string third = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+        const string fourth = "303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f";
+        const string fifth = "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f";
+        const string sixth = "505152535455565758595a5b5c5d5e5f404142434445464748494a4b4c4d4e4f";
+
+        var proof = AuxPowBuilder.BuildChainProofs(first, 3, second, 50, third, 117,
+            fourth, 1, fifth, 16, sixth, 8260);
+        var commitment = AuxPowBuilder.BuildCoinbaseCommitment(first, 3, second, 50,
+            third, 117, fourth, 1, fifth, 16, sixth, 8260);
+
+        Assert.Equal(6, new[] { proof.FirstIndex, proof.SecondIndex, proof.ThirdIndex,
+            proof.FourthIndex, proof.FifthIndex, proof.SixthIndex }.Distinct().Count());
+        Assert.Equal(proof.Root, ReconstructRoot(first, proof.FirstBranch, proof.FirstIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(second, proof.SecondBranch, proof.SecondIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(third, proof.ThirdBranch, proof.ThirdIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(fourth, proof.FourthBranch, proof.FourthIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(fifth, proof.FifthBranch, proof.FifthIndex));
+        Assert.Equal(proof.Root, ReconstructRoot(sixth, proof.SixthBranch, proof.SixthIndex));
+        Assert.Equal(proof.Root.Reverse().ToArray(), commitment.AsSpan(4, 32).ToArray());
+        Assert.Equal(32u, BinaryPrimitives.ReadUInt32LittleEndian(commitment.AsSpan(36, 4)));
+    }
+
+    [Fact]
     public void BuildAuxPow_SerializesCanonicalSingleChainProof()
     {
         var coinbase = new byte[] { 0x01, 0x02, 0x03 };

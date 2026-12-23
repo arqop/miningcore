@@ -42,6 +42,13 @@ public class MergedMiningConfig
     public string QuinaryAuxiliarySymbol { get; set; } = "CLC2";
     public int? QuinaryAuxiliaryChainId { get; set; } = 16;
     public bool QuinaryLegacyGetAuxBlock { get; set; }
+    public string SenaryAuxPoolId { get; set; }
+    public string SenaryAddressParameter { get; set; } = "dgco";
+    public string SenaryAuxiliarySymbol { get; set; } = "DGCO";
+    public int? SenaryAuxiliaryChainId { get; set; } = 8260;
+    public bool SenaryLegacyGetAuxBlock { get; set; }
+    /// <summary>Keep the parent pool available when this child temporarily cannot provide an AuxPoW template.</summary>
+    public bool SenaryOptional { get; set; }
 
     /// <summary>
     /// Password control variable used by miners to supply their auxiliary payout address.
