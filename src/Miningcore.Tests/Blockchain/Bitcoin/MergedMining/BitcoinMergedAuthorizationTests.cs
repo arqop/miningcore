@@ -54,7 +54,7 @@ public partial class MergedMiningManagerReorgTests
         manager.Seed(CreateParentTemplate(),CreateAuxiliaryTemplate());
         Assert.False(await manager.MergedIntakeReadyAsync(default));
         await using var wire=new BitcoinBlake2bWireSession(services,clock,parent,manager,bus,merged:true,difficulty:8,
-            varDiff:new VarDiffConfig { MinDiff=1,TargetTime=10,RetargetTime=30 });
+            varDiff:new VarDiffConfig { MinDiff=1,TargetTime=10,RetargetTime=30 }, cluster: cluster);
         Assert.NotNull((await wire.RequestAsync("mining.subscribe","regular-miner"))["result"]);
         await wire.UpdateVarDiffAsync(16);
         // A later response is an ordered wire barrier: no timing-based negative read.
@@ -131,7 +131,8 @@ public partial class MergedMiningManagerReorgTests
         manager.Configure(parent, cluster);
         manager.Seed(CreateParentTemplate(), CreateAuxiliaryTemplate());
         await using var wire = new BitcoinBlake2bWireSession(container, clock, parent, manager, bus,
-            merged: true, difficulty: 8, varDiff: new VarDiffConfig { MinDiff = 1, TargetTime = 10, RetargetTime = 30 });
+            merged: true, difficulty: 8, varDiff: new VarDiffConfig { MinDiff = 1, TargetTime = 10, RetargetTime = 30 },
+            cluster: cluster);
         var worker = wire.Connection.ContextAs<MergedMiningBitcoinWorkerContext>();
         var originalVarDiff = worker.VarDiff;
         Assert.NotNull(originalVarDiff);

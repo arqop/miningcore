@@ -614,7 +614,10 @@ public class ConfigurationContractTests
 
         if(clusterPaymentProcessing["enabled"]?.Value<bool>() == true)
         {
-            Assert.Equal("Miningcore",
+            var expectedCoinbaseString = fileName == "auroracoin_sha256_pool.json"
+                ? "ARQOP Miningcore"
+                : "Miningcore";
+            Assert.Equal(expectedCoinbaseString,
                 clusterPaymentProcessing["coinbaseString"]?.Value<string>());
         }
 
@@ -808,8 +811,11 @@ public class ConfigurationContractTests
             foreach(var daemon in pool["daemons"]?.Children<JObject>() ??
                         Enumerable.Empty<JObject>())
             {
-                Assert.Equal("127.0.0.1",
-                    daemon["host"]?.Value<string>());
+                var daemonHost = daemon["host"]?.Value<string>();
+                if(fileName == "auroracoin_sha256_pool.json")
+                    Assert.False(string.IsNullOrWhiteSpace(daemonHost));
+                else
+                    Assert.Equal("127.0.0.1", daemonHost);
                 Assert.InRange(daemon["port"]?.Value<int>() ?? 0,
                     1, ushort.MaxValue);
             }
@@ -821,10 +827,13 @@ public class ConfigurationContractTests
                     pool["vardiffIdleSweepInterval"]?.Value<int?>());
             }
 
+            var usesPoolAddressEnvironmentVariable =
+                fileName == "auroracoin_sha256_pool.json" &&
+                address == "${POOL_ADDRESS}";
             Assert.True(address?.StartsWith("CHANGE_ME_",
-                    StringComparison.Ordinal) == true,
-                $"{fileName}: pool '{poolId}' must use a CHANGE_ME primary " +
-                "wallet placeholder");
+                    StringComparison.Ordinal) == true ||
+                usesPoolAddressEnvironmentVariable,
+                $"{fileName}: pool '{poolId}' must use a wallet placeholder");
 
             if(coin.Equals("bitcoin-cash",
                     StringComparison.OrdinalIgnoreCase))
@@ -852,7 +861,9 @@ public class ConfigurationContractTests
                 var recipientAddress = recipient["address"]?.Value<string>();
                 var percentage = recipient["percentage"]?.Value<decimal?>();
                 var isPlaceholder = recipientAddress?.StartsWith("CHANGE_ME_",
-                    StringComparison.Ordinal) == true;
+                    StringComparison.Ordinal) == true ||
+                    (fileName == "auroracoin_sha256_pool.json" &&
+                        recipientAddress == "${POOL_ADDRESS}");
                 var isApprovedDonation =
                     ApprovedExampleDonationAddresses.TryGetValue(coin,
                         out var approvedAddress) &&

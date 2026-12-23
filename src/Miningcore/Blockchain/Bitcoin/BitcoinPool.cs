@@ -262,12 +262,11 @@ public class BitcoinPool : PoolBase
         ct.ThrowIfCancellationRequested();
         if(!CanCompleteAuthorization(connection))
             return;
-        context.IsAuthorized = valid;
-        context.Miner = minerName;
-        context.Worker = workerName;
-        context.SnapshotChanged?.Invoke();
         if(valid)
         {
+            var restoredReconnectDifficulty = TryRestoreReconnectDifficulty(context,
+                minerName, workerName, connection.ConnectionId);
+
             // Nicehash's stupid validator insists on "error" property present
             // in successful responses which is a violation of the JSON-RPC spec
             // [Respect the goddamn standards Nicehack :(]
@@ -293,6 +292,8 @@ public class BitcoinPool : PoolBase
                 context.SessionId = WorkerSessionTracker.GetOrCreateSessionId(poolConfig.Id, minerName, workerName,
                     connection.RemoteEndpoint?.Address?.ToString(), DateTime.UtcNow);
                 context.AuthorizeIdentity(minerName, workerName);
+                if(restoredReconnectDifficulty)
+                    context.ApplyCachedReconnectDifficulty(out _);
                 logger.Info(() => manager.DirectCoinbasePayoutEnabled
                     ? $"[{connection.ConnectionId}] Authorized direct-SOLO worker (payout destination retained in immutable job audit state)"
                     : $"[{connection.ConnectionId}] Authorized worker (identity withheld)");
@@ -302,7 +303,10 @@ public class BitcoinPool : PoolBase
                 var checkTemplate = context.IsSubscribed && (manager.DirectCoinbasePayoutEnabled || newlyAuthorized);
                 var source = checkTemplate ? manager.GetJobForStratum() : null;
                 var needsCleanJob = checkTemplate && (manager.DirectCoinbasePayoutEnabled || !HasTemplate(context, source));
-                await ApplyStaticDifficultyAsync(connection, staticDiff, ct, deferJob: needsCleanJob);
+                if(restoredReconnectDifficulty)
+                    context.FinishPasswordNegotiation();
+                else
+                    await ApplyStaticDifficultyAsync(connection, staticDiff, ct, deferJob: needsCleanJob);
 
                 if(!CanCompleteAuthorization(connection))
                     return;
@@ -1412,10 +1416,10 @@ public class BitcoinPool : PoolBase
                     // Nicehash's stupid validator insists on "error" property present
                     // in successful responses which is a violation of the JSON-RPC spec
                     // [Respect the goddamn standards Nicehack :(]
-                    // Miningcore keeps extranonce1 stable for each connection and
-                    // does not send mining.set_extranonce. Decline the optional
-                    // capability instead of acknowledging updates we cannot publish.
-                    var response = new JsonRpcResponse<object>(false, request.Id);
+                    // Extranonce1 is stable for each connection, so this pool has no
+                    // extranonce updates to publish. Acknowledge the subscription;
+                    // mining.set_extranonce is only needed if it later changes.
+                    var response = new JsonRpcResponse<object>(true, request.Id);
 
                     if(context.IsNicehash || poolConfig.EnableAsicBoost == true)
                     {

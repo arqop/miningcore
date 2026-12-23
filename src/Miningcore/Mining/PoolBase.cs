@@ -105,6 +105,39 @@ public abstract class PoolBase : StratumServer,
         return null;
     }
 
+    protected bool TryRestoreReconnectDifficulty(WorkerContextBase context,
+        string miner, string worker, string connectionId)
+    {
+        if(string.IsNullOrWhiteSpace(miner) || string.IsNullOrWhiteSpace(worker) ||
+            context.ReconnectDifficultyRestoreAttempted)
+            return context.CachedReconnectDifficulty.HasValue;
+
+        context.ReconnectDifficultyRestoreAttempted = true;
+        try
+        {
+            if(WorkerActivityTracker == null)
+                return false;
+            if(!WorkerActivityTracker.TryGetReconnectDifficulty(poolConfig.Id, miner, worker, out var cachedDifficulty))
+                logger.Info(() => $"[{connectionId}] No cached reconnect difficulty found for the authorized worker");
+            else if(cachedDifficulty < context.MinimumVarDiffDifficulty || cachedDifficulty > MaximumVarDiff)
+                logger.Warn(() => $"[{connectionId}] Cached reconnect difficulty {cachedDifficulty:G} is outside the current worker range and was ignored");
+            else
+            {
+                context.CachedReconnectDifficulty = cachedDifficulty;
+                context.SetDifficulty(cachedDifficulty);
+                logger.Info(() => $"[{connectionId}] Restored cached reconnect difficulty {cachedDifficulty:G} for the authorized worker");
+                return true;
+            }
+        }
+        catch(ArgumentOutOfRangeException)
+        {
+            // Pool or coin limits may have changed since the cache was written.
+            logger.Warn(() => $"[{connectionId}] Cached reconnect difficulty could not be assigned under the current worker limits");
+        }
+
+        return false;
+    }
+
     protected override void OnConnect(StratumConnection connection, IPEndPoint ipEndPoint)
     {
         // setup context
@@ -117,30 +150,9 @@ public abstract class PoolBase : StratumServer,
         context.SnapshotChanged = () =>
         {
             if(context.IsAuthorized && !string.IsNullOrWhiteSpace(context.Miner) &&
-                !string.IsNullOrWhiteSpace(context.Worker) && !context.ReconnectDifficultyRestoreAttempted)
-            {
-                context.ReconnectDifficultyRestoreAttempted = true;
-                try
-                {
-                    if(WorkerActivityTracker == null)
-                        logger.Warn(() => $"[{connection.ConnectionId}] Reconnect difficulty cache is unavailable on this pool instance");
-                    else if(!WorkerActivityTracker.TryGetReconnectDifficulty(poolConfig.Id, context.Miner, context.Worker, out var cachedDifficulty))
-                        logger.Info(() => $"[{connection.ConnectionId}] No cached reconnect difficulty found for the authorized worker");
-                    else if(cachedDifficulty < context.MinimumVarDiffDifficulty || cachedDifficulty > MaximumVarDiff)
-                        logger.Warn(() => $"[{connection.ConnectionId}] Cached reconnect difficulty {cachedDifficulty:G} is outside the current worker range and was ignored");
-                    else
-                    {
-                        context.CachedReconnectDifficulty = cachedDifficulty;
-                        context.SetDifficulty(cachedDifficulty);
-                        logger.Info(() => $"[{connection.ConnectionId}] Restored cached reconnect difficulty {cachedDifficulty:G} for the authorized worker");
-                    }
-                }
-                catch(ArgumentOutOfRangeException)
-                {
-                    // Pool or coin limits may have changed since the cached assignment.
-                    logger.Warn(() => $"[{connection.ConnectionId}] Cached reconnect difficulty could not be assigned under the current worker limits");
-                }
-            }
+                !string.IsNullOrWhiteSpace(context.Worker))
+                TryRestoreReconnectDifficulty(context, context.Miner, context.Worker,
+                    connection.ConnectionId);
             WorkerActivityTracker?.Update(poolConfig.Id, connection.ConnectionId, ipEndPoint.Port, context);
         };
         connection.Terminated.Subscribe(_ => WorkerActivityTracker?.Disconnect(connection.ConnectionId));

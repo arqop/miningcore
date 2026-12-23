@@ -117,7 +117,7 @@ public class BitcoinMinimumDifficultyTests : TestBase
         await wire.SendRequestAsync("mining.extranonce.subscribe");
         var response = await wire.ReadAsync();
         Assert.Null(response["method"]);
-        Assert.False(response["result"].Value<bool>());
+        Assert.True(response["result"].Value<bool>());
     }
 
     [Theory]

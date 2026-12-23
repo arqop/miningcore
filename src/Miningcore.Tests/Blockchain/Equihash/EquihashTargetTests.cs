@@ -12,11 +12,18 @@ public class EquihashTargetTests
     [InlineData(1.5, "0aaa")]
     [InlineData(0.5, "2000")]
     [InlineData(1d / 1024, "400000")]
-    [InlineData(double.MaxValue, "00")]
     public void EncodesTheFloorOfTheExactTarget(double difficulty, string target)
     {
         var network = new EquihashCoinTemplate.EquihashNetworkParams { Diff1 = "1000" };
         Assert.Equal(target.PadLeft(64, '0'), EquihashUtils.EncodeTarget(difficulty, network));
+    }
+
+    [Fact]
+    public void RejectsDifficultyWhoseExactTargetRoundsToZero()
+    {
+        var network = new EquihashCoinTemplate.EquihashNetworkParams { Diff1 = "1000" };
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            EquihashUtils.EncodeTarget(double.MaxValue, network));
     }
 
     [Fact]
