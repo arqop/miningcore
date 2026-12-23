@@ -391,7 +391,7 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
                 {
                     freshSenaryTemplate = await GetSenaryAuxBlockTemplateAsync(ct, AuxiliaryStartupTimeout);
                     if(freshSenaryTemplate == null && !mergedMiningConfig.SenaryOptional) { PublishAuxiliaryTemplateState(auxiliaryTemplateState.ReportUnavailable()); continue; }
-                    if(mergedMiningConfig.SenaryAuxiliaryChainId is int senaryId && freshSenaryTemplate.ChainId != senaryId)
+                    if(freshSenaryTemplate != null && mergedMiningConfig.SenaryAuxiliaryChainId is int senaryId && freshSenaryTemplate.ChainId != senaryId)
                         throw new PoolStartupException($"{senaryAuxiliaryCoin.Name} auxiliary RPC returned chain ID {freshSenaryTemplate.ChainId}; expected {senaryId}", poolConfig.Id);
                 }
 

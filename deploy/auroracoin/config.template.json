@@ -239,7 +239,7 @@
         "enabled": true,
         "auxPoolId": "ixcoin-auxiliary-pplns",
         "addressParameter": "ixc",
-        "requireAuxAddress": false,
+        "requireAuxAddress": true,
         "legacyGetAuxBlock": true,
         "auxiliaryTemplatePollTimeoutMs": 1000,
         "secondaryAuxPoolId": "terracoin-auxiliary-pplns",
@@ -828,7 +828,7 @@
           "percentage": 1
         }
       ],
-      "enableInternalStratum": true,
+      "enableInternalStratum": false,
       "blockRefreshInterval": 1000,
       "jobRebroadcastTimeout": 10,
       "clientConnectionTimeout": 600,
@@ -854,7 +854,9 @@
           "user": "${DGCO_RPC_USER}",
           "password": "${DGCO_RPC_PASSWORD}"
         }
-      ]
+      ],
+      "ports": {},
+      "auxiliaryOnly": true
     }
   ],
   "coinTemplates": [
