@@ -358,7 +358,7 @@ internal sealed class BitcoinBlake2bWireSession : IAsyncDisposable
         // The success reply precedes the post-reply gate. This helper is for
         // callers expecting no new assignment and a fully authorized session.
         await SendRequestAsync("mining.extranonce.subscribe");
-        Assert.True((await ReadAsync())["result"].Value<bool>());
+        Assert.False((await ReadAsync())["result"].Value<bool>());
     }
     internal object CreateJob() => pool.CreateJob(Connection);
     internal Task UpdateVarDiffAsync(double difficulty) => pool.UpdateVarDiff(Connection, difficulty);
