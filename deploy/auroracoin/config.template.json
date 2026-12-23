@@ -768,6 +768,8 @@
       "id": "doriancoin-scrypt-pplns",
       "enabled": true,
       "coin": "doriancoin",
+      "addressType": "BechSegwit",
+      "bechPrefix": "dsv",
       "address": "dsv1qkkwjt76r4a9fhx9q4j5e7q2488tkahljtk4csn",
       "rewardRecipients": [
         {
