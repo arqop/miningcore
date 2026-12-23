@@ -71,8 +71,8 @@ public class MergedMiningBitcoinJob : BitcoinJob
         PoolConfig pc, BitcoinPoolConfigExtra extraPoolConfig, ClusterConfig cc, IMasterClock clock,
         IDestination poolAddressDestination, Network network, bool isPoS, double shareMultiplier,
         IHashAlgorithm coinbaseHasher, IHashAlgorithm headerHasher, IHashAlgorithm blockHasher) =>
-        InitMerged(blockTemplate, auxiliaryBlockTemplate, secondaryAuxiliaryBlockTemplate,
-            null, null, null, auxiliaryChainId, secondaryAuxiliaryChainId, 117, 1, 16, jobId, pc, extraPoolConfig,
+        InitMerged(blockTemplate, auxiliaryBlockTemplate, null,
+            null, null, null, 3, 50, 117, 1, 16, jobId, pc, extraPoolConfig,
             cc, clock, poolAddressDestination, network, isPoS, shareMultiplier,
             coinbaseHasher, headerHasher, blockHasher);
 
