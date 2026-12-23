@@ -810,7 +810,7 @@
       "hasLegacyDaemon": true,
       "daemons": [
         {
-          "host": "doriancoin",
+          "host": "10.240.16.2",
           "port": 1950,
           "user": "${DORIANCOIN_RPC_USER}",
           "password": "${DORIANCOIN_RPC_PASSWORD}"
