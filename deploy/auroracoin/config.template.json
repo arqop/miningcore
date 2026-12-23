@@ -807,7 +807,6 @@
           "factor": 2.0
         }
       },
-      "hasLegacyDaemon": true,
       "daemons": [
         {
           "host": "10.240.16.2",
