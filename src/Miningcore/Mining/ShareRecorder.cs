@@ -366,6 +366,10 @@ public partial class ShareRecorder : StartupGatedBackgroundService, IBlockCandid
         if(route==null || route.Auxiliary!=auxiliary)
             throw new LedgerVerificationException("No matching pooled route for merged intake");
         await cf.RunTx(async (c,t)=>{
+            // This transaction only verifies the ledger and route; actual financial
+            // writes run in their own synchronous, independently verified transactions.
+            // Avoid a WAL fsync for a readiness probe during storage pressure.
+            await c.ExecuteAsync("SET LOCAL synchronous_commit=off", transaction:t);
             if(cf is Persistence.Postgres.PgConnectionFactory {RequiresWalletBinding:true} financial)
                 await financial.PinWalletLedgerAsync(c,t,ct,scope);
             else await WalletLedger.PinMergedApprovalAsync(c,t,clusterConfig.Persistence?.Postgres?.MergedMiningLedger,scope,ct);

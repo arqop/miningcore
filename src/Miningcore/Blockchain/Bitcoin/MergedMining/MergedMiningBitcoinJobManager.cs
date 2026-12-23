@@ -591,13 +591,19 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
     }
 
     public override BitcoinJob GetDirectJobForStratum(string minerAddress,
-        IDestination minerDestination, long authorizationGeneration)
+        IDestination minerDestination, long authorizationGeneration) =>
+        GetDirectJobForStratum(Volatile.Read(ref currentJob), minerAddress,
+            minerDestination, authorizationGeneration);
+
+    internal override BitcoinJob GetDirectJobForStratum(BitcoinJob source,
+        string minerAddress, IDestination minerDestination,
+        long authorizationGeneration)
     {
         if(!MergedMiningEnabled)
-            return base.GetDirectJobForStratum(minerAddress, minerDestination,
-                authorizationGeneration);
+            return base.GetDirectJobForStratum(source, minerAddress,
+                minerDestination, authorizationGeneration);
 
-        var source = currentJob as MergedMiningBitcoinJob ??
+        var mergedSource = source as MergedMiningBitcoinJob ??
             throw new InvalidOperationException("No verified merged-mining job is available");
         var directTemplate = new BitcoinDirectCoinbaseTemplate
         {
@@ -610,11 +616,11 @@ public class MergedMiningBitcoinJobManager : BitcoinJobManager
         BitcoinDirectCoinbase.EnsureMinerIsDistinct(directTemplate);
 
         var job = new MergedMiningBitcoinJob();
-        job.InitMerged(source.BlockTemplate, source.AuxiliaryBlockTemplate,
-            source.SecondaryAuxiliaryBlockTemplate,
-            source.TertiaryAuxiliaryBlockTemplate,
-            source.QuaternaryAuxiliaryBlockTemplate,
-            source.QuinaryAuxiliaryBlockTemplate,
+        job.InitMerged(mergedSource.BlockTemplate, mergedSource.AuxiliaryBlockTemplate,
+            mergedSource.SecondaryAuxiliaryBlockTemplate,
+            mergedSource.TertiaryAuxiliaryBlockTemplate,
+            mergedSource.QuaternaryAuxiliaryBlockTemplate,
+            mergedSource.QuinaryAuxiliaryBlockTemplate,
             mergedMiningConfig.AuxiliaryChainId ?? 3,
             mergedMiningConfig.SecondaryAuxiliaryChainId ?? 50,
             mergedMiningConfig.TertiaryAuxiliaryChainId ?? 117,

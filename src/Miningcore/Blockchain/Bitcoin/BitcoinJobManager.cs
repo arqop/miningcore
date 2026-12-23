@@ -493,7 +493,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
         IDestination minerDestination, long authorizationGeneration) =>
         GetDirectJobForStratum(Volatile.Read(ref currentJob), minerAddress, minerDestination, authorizationGeneration);
 
-    internal BitcoinJob GetDirectJobForStratum(BitcoinJob source, string minerAddress,
+    internal virtual BitcoinJob GetDirectJobForStratum(BitcoinJob source, string minerAddress,
         IDestination minerDestination, long authorizationGeneration)
     {
         if(!DirectCoinbasePayoutEnabled)
