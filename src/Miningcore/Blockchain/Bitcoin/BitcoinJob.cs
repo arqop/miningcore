@@ -975,7 +975,8 @@ public class BitcoinJob
         BlockTemplate = blockTemplate;
         JobId = jobId;
         if(directCoinbaseTemplate != null)
-            ValidateBlockTemplateTransactionWeights(blockTemplate, network);
+            ValidateBlockTemplateTransactionWeights(blockTemplate, network,
+                allowDaemonReportedWeights: coin.HasMWEB);
         if(headerHasher is OdoCrypt)
             OdoCrypt.ValidateJobContract(blockTemplate, networkParams);
 
@@ -1107,7 +1108,7 @@ public class BitcoinJob
             var transactionWeight = BlockTemplate.ValidatedTransactionWeight >= 0
                 ? BlockTemplate.ValidatedTransactionWeight
                 : ValidateBlockTemplateTransactionWeights(BlockTemplate,
-                    network);
+                    network, allowDaemonReportedWeights: coin.HasMWEB);
             weight = checked(weight + transactionWeight);
         }
         catch(OverflowException ex)
@@ -1127,7 +1128,8 @@ public class BitcoinJob
     }
 
     internal static long ValidateBlockTemplateTransactionWeights(
-        BlockTemplate blockTemplate, Network network)
+        BlockTemplate blockTemplate, Network network,
+        bool allowDaemonReportedWeights = false)
     {
         ArgumentNullException.ThrowIfNull(blockTemplate);
         ArgumentNullException.ThrowIfNull(network);
@@ -1138,6 +1140,50 @@ public class BitcoinJob
         var transactions = blockTemplate.Transactions ??
             throw new InvalidDataException(
                 "Direct SOLO requires a getblocktemplate transaction array");
+
+        if(allowDaemonReportedWeights)
+        {
+            try
+            {
+                foreach(var templateTransaction in transactions)
+                {
+                    if(templateTransaction.Weight is not > 0)
+                        throw new InvalidDataException(
+                            "Direct SOLO requires a positive daemon-reported weight for every getblocktemplate transaction");
+                    if(string.IsNullOrWhiteSpace(templateTransaction.Data))
+                        throw new InvalidDataException(
+                            "Direct SOLO requires serialized data for every getblocktemplate transaction");
+
+                    int serializedLength;
+                    try
+                    {
+                        serializedLength = Convert.FromHexString(
+                            templateTransaction.Data).Length;
+                    }
+                    catch(FormatException ex)
+                    {
+                        throw new InvalidDataException(
+                            "Direct SOLO requires hexadecimal transaction data", ex);
+                    }
+
+                    var maximumWeight = checked((long) serializedLength * 4);
+                    if(templateTransaction.Weight.Value < serializedLength ||
+                       templateTransaction.Weight.Value > maximumWeight)
+                        throw new InvalidDataException(
+                            "Direct SOLO daemon-reported transaction weight is outside serialized size bounds");
+
+                    result = checked(result + templateTransaction.Weight.Value);
+                }
+            }
+            catch(OverflowException ex)
+            {
+                throw new InvalidDataException(
+                    "Direct SOLO template transaction-weight calculation overflowed", ex);
+            }
+
+            blockTemplate.ValidatedTransactionWeight = result;
+            return result;
+        }
 
         try
         {

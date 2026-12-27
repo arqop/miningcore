@@ -20,7 +20,7 @@ services:
       - pool
 
   miningcore:
-    image: arqop/miningcore:litecoin-direct-solo-225c1507b
+    image: arqop/miningcore:litecoin-direct-solo-225c1507f
     pull_policy: never
     restart: unless-stopped
     depends_on:
