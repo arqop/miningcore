@@ -20,8 +20,8 @@ services:
       - pool
 
   miningcore:
-    image: ghcr.io/arqop/miningcore:main
-    pull_policy: always
+    image: arqop/miningcore:litecoin-direct-solo-225c1507b
+    pull_policy: never
     restart: unless-stopped
     depends_on:
       postgres:

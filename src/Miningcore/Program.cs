@@ -2864,13 +2864,9 @@ public class Program : ProcessStatusBackgroundService
                         implicitPoolHint,
                         pool.Id);
             }
-            else if(pool.Template.Family != CoinFamily.Bitcoin ||
-                    !string.Equals(pool.Template.Symbol, "BTC",
-                        StringComparison.Ordinal) ||
-                    !string.Equals(pool.Template.CanonicalName, "Bitcoin",
-                        StringComparison.Ordinal))
+            else if(!IsCanonicalDirectSoloTemplate(pool))
                 throw new PoolStartupException(
-                    $"Pool '{pool.Id}' direct SOLO coinbase payout requires the canonical BTC runtime template" +
+                    $"Pool {pool.Id} direct SOLO coinbase payout requires the canonical runtime template for its coin" +
                     implicitPoolHint,
                     pool.Id);
 
@@ -2929,6 +2925,23 @@ public class Program : ProcessStatusBackgroundService
             return false;
 
         return config.ShareRelay == null || config.Persistence?.Postgres != null;
+    }
+
+    private static bool IsCanonicalDirectSoloTemplate(PoolConfig pool)
+    {
+        if(pool.Template?.Family != CoinFamily.Bitcoin)
+            return false;
+
+        var (symbol, canonicalName) = pool.Coin switch
+        {
+            "bitcoin" => ("BTC", "Bitcoin"),
+            "litecoin" => ("LTC", "Litecoin"),
+            _ => (null, null),
+        };
+
+        return symbol != null &&
+            string.Equals(pool.Template.Symbol, symbol, StringComparison.Ordinal) &&
+            string.Equals(pool.Template.CanonicalName, canonicalName, StringComparison.Ordinal);
     }
 
     internal static void ValidateMergedMiningDeployment(ClusterConfig config,
