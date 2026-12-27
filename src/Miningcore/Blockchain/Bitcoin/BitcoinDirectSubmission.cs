@@ -162,10 +162,10 @@ internal static class BitcoinDirectSubmission
 
         try
         {
-            // Direct settlement is restricted to canonical Bitcoin mainnet,
-            // testnet and regtest. Their wire block format and NBitcoin
-            // consensus factory are identical; Network.Main selects that
-            // factory here and does not perform address or chain validation.
+            // Direct settlement is enabled only for supported Bitcoin-family
+            // pools on mainnet, testnet or regtest. The wire block format
+            // and NBitcoin consensus factory are identical across this family;
+            // Network.Main selects that factory without validating chain identity.
             var block = NBitcoin.Block.Parse(blockHex, Network.Main);
             if(!block.CheckMerkleRoot())
                 throw new InvalidDataException("Direct submission transactions differ from the committed Merkle root");
@@ -194,7 +194,7 @@ internal static class BitcoinDirectSubmission
         catch(Exception ex)
         {
             throw new InvalidDataException(
-                "Direct submission payload is not a complete Bitcoin block", ex);
+                "Direct submission payload is not a complete Bitcoin-family block", ex);
         }
     }
 

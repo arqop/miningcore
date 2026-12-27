@@ -159,7 +159,7 @@ internal static class BitcoinDirectCoinbase
             catch(Exception ex)
             {
                 throw new InvalidDataException(
-                    $"Direct SOLO reward recipient '{recipient.Address}' is not valid for the active Bitcoin network",
+                    $"Direct SOLO reward recipient '{recipient.Address}' is not valid for the active pool network",
                     ex);
             }
 

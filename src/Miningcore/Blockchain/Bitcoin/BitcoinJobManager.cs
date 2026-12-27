@@ -145,7 +145,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
             if(network != Network.Main && network != Network.TestNet &&
                network != Network.RegTest)
                 throw new PoolStartupException(
-                    $"Pool '{poolConfig.Id}' direct SOLO coinbase payout supports only Bitcoin mainnet, testnet and regtest",
+                    $"Pool '{poolConfig.Id}' direct SOLO coinbase payout supports only Bitcoin-family mainnet, testnet and regtest",
                     poolConfig.Id);
 
             try
@@ -153,7 +153,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
                 directCoinbaseRecipients = BitcoinDirectCoinbase.ValidateRecipients(
                     poolConfig.RewardRecipients,
                     address => ResolveDirectPayoutDestination(address,
-                        network));
+                        network, poolConfig.Coin));
             }
             catch(Exception ex) when(ex is not PoolStartupException)
             {
@@ -163,7 +163,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
             }
 
             logger.Info(() =>
-                $"Direct Bitcoin SOLO coinbase payout is enabled with {directCoinbaseRecipients.Length} positive fee/donation output(s)");
+                $"Direct SOLO coinbase payout is enabled with {directCoinbaseRecipients.Length} positive fee/donation output(s)");
         }
 
         if(poolConfig.EnableInternalStratum == true && coin.HeaderHasherValue is IHashAlgorithmInit hashInit)
@@ -425,11 +425,12 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
         BitcoinAddressType? addressType)
     {
         // The pool address is retained for startup validation and historical
-        // custodial blocks. In canonical direct mode, use Bitcoin Core's full
+        // custodial blocks. In canonical direct mode, use the coin's full
         // network address surface (including native SegWit) even though new
         // direct jobs do not pay this destination.
         if(DirectCoinbasePayoutEnabled)
-            return ResolveDirectPayoutDestination(address, network);
+            return ResolveDirectPayoutDestination(address, network,
+                poolConfig.Coin);
 
         return base.AddressToDestination(address, addressType);
     }
@@ -460,7 +461,8 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
         IDestination destination;
         try
         {
-            destination = ResolveDirectPayoutDestination(address, network);
+            destination = ResolveDirectPayoutDestination(address, network,
+                poolConfig.Coin);
         }
 
         catch(PoolStartupException)
@@ -481,10 +483,14 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
     }
 
     internal static IDestination ResolveDirectPayoutDestination(
-        string address, Network expectedNetwork)
+        string address, Network expectedNetwork, string coinName = "bitcoin")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
         ArgumentNullException.ThrowIfNull(expectedNetwork);
+
+        if(string.Equals(coinName, "litecoin", StringComparison.Ordinal))
+            return BitcoinUtils.LitecoinAddressToDestination(address,
+                expectedNetwork);
 
         return BitcoinAddress.Create(address, expectedNetwork);
     }

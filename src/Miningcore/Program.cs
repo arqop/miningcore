@@ -2818,7 +2818,7 @@ public class Program : ProcessStatusBackgroundService
             throw new PoolStartupException(
                 "Bitcoin direct SOLO coinbase payout does not support " +
                 "share-relay sender, receiver or recorder topologies in its " +
-                "initial BTC-only contract." +
+                "initial Bitcoin-family contract." +
                 implicitDefaultHint);
 
         foreach(var directPool in directPools)
@@ -2833,10 +2833,13 @@ public class Program : ProcessStatusBackgroundService
                 : string.Empty;
 
             if(!string.Equals(pool.Coin, "bitcoin",
+                   StringComparison.Ordinal) &&
+               !string.Equals(pool.Coin, "litecoin",
                    StringComparison.Ordinal))
                 throw new PoolStartupException(
                     $"Pool '{pool.Id}' enables direct SOLO coinbase payout, " +
-                    "which is supported only by the canonical 'bitcoin' template" +
+                    "which is supported only by the canonical 'bitcoin' or " +
+                    "'litecoin' template" +
                     implicitPoolHint,
                     pool.Id);
             if(pool.EnableInternalStratum != true)

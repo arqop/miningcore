@@ -313,7 +313,7 @@ public class BitcoinJob
         {
             if(rewardToPool.Satoshi != BlockTemplate.CoinbaseValue)
                 throw new InvalidDataException(
-                    "Direct SOLO coinbase payout is restricted to canonical Bitcoin templates without additional consensus-owned value outputs");
+                    "Direct SOLO coinbase payout requires a template without additional consensus-owned value outputs");
             DirectCoinbaseSettlement = BitcoinDirectCoinbase.Split(
                 rewardToPool.Satoshi, directCoinbaseTemplate);
 
