@@ -31,6 +31,7 @@ using Miningcore.Notifications;
 using Miningcore.Payments;
 using Miningcore.Payments.PaymentSchemes;
 using Miningcore.Time;
+using Miningcore.VarDiff;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Module = Autofac.Module;
@@ -81,6 +82,9 @@ public class AutofacModule : Module
 
         builder.RegisterType<WorkerActivityTracker>()
             .As<IWorkerActivityTracker>()
+            .SingleInstance();
+
+        builder.RegisterType<VarDiffExperimentManager>()
             .SingleInstance();
 
         builder.RegisterType<ActiveBlockGracePeriodTracker>()

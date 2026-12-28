@@ -22,6 +22,8 @@ services:
   miningcore:
     image: ghcr.io/arqop/miningcore:main
     pull_policy: always
+    env_file:
+      - ./config/admin-api.env
     restart: unless-stopped
     depends_on:
       postgres:

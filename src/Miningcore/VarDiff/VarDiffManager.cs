@@ -7,11 +7,13 @@ namespace Miningcore.VarDiff;
 
 public static class VarDiffManager
 {
-    private const int BufferSize = 10;  // Last 10 shares should be enough
-    private const double MinimumWindow = 0.001; // Bound rates inferred from coalesced share bursts.
+    private const int BufferSize = 10;
+    private const int MaximumEstimatorHistory = VarDiffSamplingProfile.MaximumSampleCount;
+    private const double MinimumWindow = 0.001;
 
     public static double? Update(WorkerContextBase context, VarDiffConfig options, IMasterClock clock,
-        double protocolMaximum = double.MaxValue, CancellationToken ct = default)
+        double protocolMaximum = double.MaxValue, CancellationToken ct = default,
+        VarDiffSamplingProfile samplingProfile = null)
     {
         var ctx = context.VarDiff;
         if(ctx == null || options == null)
@@ -20,13 +22,12 @@ public static class VarDiffManager
         try
         {
             Monitor.Enter(ctx);
-            // Sample time under the same lock as LastShareTimestamp. Otherwise an idle
-            // update can advance LastShareTimestamp past a regular update's captured time.
             ct.ThrowIfCancellationRequested();
             if(!ReferenceEquals(ctx, context.VarDiff))
                 return null;
             var ts = ctx.TimeProvider.GetTimestamp();
             var difficulty = context.Difficulty;
+            PrepareEstimatorProfile(ctx, samplingProfile);
 
             if(ctx.LastShareTimestamp.HasValue)
             {
@@ -34,20 +35,26 @@ public static class VarDiffManager
                     return null;
                 var timeDelta = ElapsedSeconds(ctx, ctx.LastShareTimestamp.Value, ts);
 
-                // make sure buffer exists as this point
-                ctx.TimeBuffer ??= new CircularBuffer<double>(BufferSize);
-
-                // Always calculate the time until now even there is no share submitted.
-                var timeTotal = ctx.TimeBuffer.Sum() + timeDelta;
-                var sampleCount = ctx.TimeBuffer.Size + 1;
-                var avg = timeTotal / sampleCount;
-
-                // Once there is a share submitted, store the time into the buffer and update the last time.
-                ctx.TimeBuffer.PushBack(timeDelta);
+                double avg;
+                int sampleCount;
+                if(samplingProfile == null)
+                {
+                    ctx.TimeBuffer ??= new CircularBuffer<double>(BufferSize);
+                    var timeTotal = ctx.TimeBuffer.Sum() + timeDelta;
+                    sampleCount = ctx.TimeBuffer.Size + 1;
+                    avg = timeTotal / sampleCount;
+                    ctx.TimeBuffer.PushBack(timeDelta);
+                }
+                else
+                {
+                    if(!IsValid(samplingProfile))
+                        return null;
+                    ctx.EstimatorSamples.Add(new VarDiffSample(timeDelta, difficulty));
+                    TrimEstimatorHistory(ctx);
+                    (avg, sampleCount) = CalculateAverageInterval(ctx.EstimatorSamples, difficulty, samplingProfile);
+                }
                 ctx.LastShareTimestamp = ts;
 
-                // A real share remains a sample even when its configured range
-                // cannot produce a valid assignment. Do not freeze its baseline.
                 var minDiff = Math.Max(options.MinDiff, context.MinimumVarDiffDifficulty);
                 var maxDiff = Math.Min(options.MaxDiff ?? protocolMaximum, protocolMaximum);
                 if(!double.IsFinite(maxDiff) || maxDiff <= 0)
@@ -61,28 +68,32 @@ public static class VarDiffManager
                 if(minDiff > maxDiff)
                     return null;
 
-                // Check if we need to change the difficulty
                 var variance = options.TargetTime * (options.VariancePercent / 100.0);
                 var tMin = options.TargetTime - variance;
                 var tMax = options.TargetTime + variance;
-
-                if(ElapsedSeconds(ctx, ctx.LastRetargetTimestamp, ts) < options.RetargetTime || avg >= tMin && avg <= tMax)
+                if(ElapsedSeconds(ctx, ctx.LastRetargetTimestamp, ts) < options.RetargetTime ||
+                   avg >= tMin && avg <= tMax)
                     return null;
 
-                // Possible New Diff
-                if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, options.RetargetFraction, out var newDiff) &&
-                   TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock, context.RequiresIntegerDifficulty))
+                var sampleCapacity = samplingProfile?.SampleCount ?? BufferSize;
+                if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff,
+                       options.RetargetFraction, out var newDiff, sampleCapacity) &&
+                   TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock,
+                       context.RequiresIntegerDifficulty))
+                {
+                    // The uniform Baseline retains the old reset-after-retarget behavior.
+                    // Candidate keeps difficulty-normalized history across retargets.
+                    if(samplingProfile != null && samplingProfile.HalfLifeShares <= 0)
+                        ctx.EstimatorSamples.Clear();
                     return newDiff;
+                }
             }
-
             else
             {
-                // init
                 ctx.LastRetargetTimestamp = ts;
                 ctx.LastShareTimestamp = ts;
             }
         }
-
         finally
         {
             Monitor.Exit(ctx);
@@ -92,13 +103,12 @@ public static class VarDiffManager
     }
 
     public static double? IdleUpdate(WorkerContextBase context, VarDiffConfig options, IMasterClock clock,
-        double protocolMaximum = double.MaxValue, CancellationToken ct = default)
+        double protocolMaximum = double.MaxValue, CancellationToken ct = default,
+        VarDiffSamplingProfile samplingProfile = null)
     {
         var ctx = context.VarDiff;
         if(ctx == null || options == null)
             return null;
-
-        // abort if a regular update is just happening
         if(!Monitor.TryEnter(ctx))
             return null;
 
@@ -109,12 +119,12 @@ public static class VarDiffManager
                 return null;
             var ts = ctx.TimeProvider.GetTimestamp();
             var difficulty = context.Difficulty;
+            PrepareEstimatorProfile(ctx, samplingProfile);
             var previousTs = ctx.LastShareTimestamp ?? ctx.CreatedTimestamp;
             if(RebaseInvalidTiming(ctx, ts, previousTs))
                 return null;
             var timeDelta = ElapsedSeconds(ctx, previousTs, ts);
 
-            // Both inactivity and the assignment cooldown must fully elapse.
             if(timeDelta < options.RetargetTime ||
                ElapsedSeconds(ctx, ctx.LastRetargetTimestamp, ts) < options.RetargetTime)
                 return null;
@@ -132,22 +142,37 @@ public static class VarDiffManager
             if(minDiff > maxDiff)
                 return null;
 
-            // Always calculate the time until now even there is no share submitted.
-            var timeTotal = (ctx.TimeBuffer?.Sum() ?? 0) + timeDelta;
-            var sampleCount = (ctx.TimeBuffer?.Size ?? 0) + 1;
-            var avg = timeTotal / sampleCount;
-
-            // Possible New Diff
-            if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff, options.RetargetFraction, out var newDiff) &&
-               TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock, context.RequiresIntegerDifficulty))
+            double avg;
+            int sampleCount;
+            if(samplingProfile == null)
             {
+                var timeTotal = (ctx.TimeBuffer?.Sum() ?? 0) + timeDelta;
+                sampleCount = (ctx.TimeBuffer?.Size ?? 0) + 1;
+                avg = timeTotal / sampleCount;
+            }
+            else
+            {
+                if(!IsValid(samplingProfile))
+                    return null;
+                (avg, sampleCount) = CalculateAverageInterval(ctx.EstimatorSamples, difficulty,
+                    samplingProfile, new VarDiffSample(timeDelta, difficulty));
+            }
+
+            var sampleCapacity = samplingProfile?.SampleCount ?? BufferSize;
+            if(TryCalculateDifficulty(difficulty, options.TargetTime, avg, sampleCount, maxDiff,
+                   options.RetargetFraction, out var newDiff, sampleCapacity) &&
+               TryApplyNewDiff(ref newDiff, difficulty, minDiff, maxDiff, ts, ctx, options, clock,
+                   context.RequiresIntegerDifficulty))
+            {
+                if(samplingProfile != null && samplingProfile.HalfLifeShares <= 0)
+                    ctx.EstimatorSamples.Clear();
+
                 // A no-op sweep is not a share. Preserve the next real share's
                 // elapsed interval unless a new assignment starts a fresh window.
                 ctx.LastShareTimestamp = ts;
                 return newDiff;
             }
         }
-
         finally
         {
             Monitor.Exit(ctx);
@@ -156,26 +181,83 @@ public static class VarDiffManager
         return null;
     }
 
+    private static void PrepareEstimatorProfile(VarDiffContext ctx, VarDiffSamplingProfile profile)
+    {
+        if(ctx.ActiveSamplingProfile != profile)
+        {
+            ctx.EstimatorSamples.Clear();
+            if(profile == null)
+                ctx.TimeBuffer = null;
+            ctx.ActiveSamplingProfile = profile;
+        }
+    }
+
+    private static bool IsValid(VarDiffSamplingProfile profile) =>
+        profile.SampleCount is >= VarDiffSamplingProfile.MinimumSampleCount and <= MaximumEstimatorHistory &&
+        double.IsFinite(profile.HalfLifeShares) && profile.HalfLifeShares >= 0 &&
+        profile.HalfLifeShares <= VarDiffSamplingProfile.MaximumHalfLifeShares;
+
+    private static void TrimEstimatorHistory(VarDiffContext ctx)
+    {
+        if(ctx.EstimatorSamples.Count > MaximumEstimatorHistory)
+            ctx.EstimatorSamples.RemoveRange(0, ctx.EstimatorSamples.Count - MaximumEstimatorHistory);
+    }
+
+    private static (double AverageInterval, int SampleCount) CalculateAverageInterval(
+        IReadOnlyList<VarDiffSample> history, double currentDifficulty, VarDiffSamplingProfile profile,
+        VarDiffSample? additionalSample = null)
+    {
+        var availableCount = history.Count + (additionalSample.HasValue ? 1 : 0);
+        var count = Math.Min(profile.SampleCount, availableCount);
+        if(count <= 0)
+            return (double.NaN, 0);
+
+        var firstIndex = availableCount - count;
+        var weightedDifficulty = 0d;
+        var weightedElapsed = 0d;
+        for(var index = firstIndex; index < availableCount; index++)
+        {
+            var sample = additionalSample.HasValue && index == history.Count
+                ? additionalSample.Value
+                : history[index];
+            var age = availableCount - 1 - index;
+            var weight = profile.HalfLifeShares <= 0
+                ? 1d
+                : Math.Pow(0.5, age / profile.HalfLifeShares);
+            weightedDifficulty += weight * sample.Difficulty;
+            weightedElapsed += weight * sample.ElapsedSeconds;
+        }
+
+        if(!double.IsFinite(weightedDifficulty) || weightedDifficulty <= 0 ||
+           !double.IsFinite(weightedElapsed) || weightedElapsed < 0)
+            return (double.NaN, count);
+
+        // Convert mixed-difficulty history into the interval expected at the
+        // worker's current difficulty. This keeps old observations valid after retargets.
+        var averageInterval = currentDifficulty * weightedElapsed / weightedDifficulty;
+        return (averageInterval, count);
+    }
+
     private static double ElapsedSeconds(VarDiffContext ctx, long start, long end) =>
         ctx.TimeProvider.GetElapsedTime(start, end).TotalSeconds;
 
     private static bool RebaseInvalidTiming(VarDiffContext ctx, long ts, long previousTs)
     {
         if(ts >= previousTs && ts >= ctx.LastRetargetTimestamp &&
-           ctx.TimeBuffer?.Any(x => !double.IsFinite(x) || x < 0) != true)
+           ctx.TimeBuffer?.Any(x => !double.IsFinite(x) || x < 0) != true &&
+           ctx.EstimatorSamples.All(x => double.IsFinite(x.ElapsedSeconds) && x.ElapsedSeconds >= 0 &&
+               double.IsFinite(x.Difficulty) && x.Difficulty > 0))
             return false;
 
-        // A broken provider or poisoned history is not evidence of a faster miner.
-        // Start a fresh measurement window; retain LastUpdate because no actual
-        // assignment changed; it is diagnostic metadata, not proof eligibility.
         ctx.LastShareTimestamp = ts;
         ctx.LastRetargetTimestamp = ts;
         ctx.TimeBuffer = null;
+        ctx.EstimatorSamples.Clear();
         return true;
     }
 
     private static bool TryCalculateDifficulty(double difficulty, double targetTime, double average, int sampleCount,
-        double maximum, double? retargetFraction, out double result)
+        double maximum, double? retargetFraction, out double result, int sampleCapacity = BufferSize)
     {
         result = 0;
         if(!double.IsFinite(difficulty) || difficulty <= 0 ||
@@ -184,17 +266,9 @@ public static class VarDiffManager
            !double.IsFinite(maximum) || maximum <= 0)
             return false;
 
-        // Processing gaps in a coalesced TCP burst do not establish miner rate.
-        // Apply the same floor to zero and tiny positive windows, while keeping
-        // the original measured intervals in the buffer.
-        var minimumAverage = MinimumWindow / Math.Min(sampleCount, BufferSize);
+        var minimumAverage = MinimumWindow / Math.Min(sampleCount, sampleCapacity);
         if(average < minimumAverage)
         {
-            // A full buffer plus the current interval gives eleven samples.
-            // Cap at ten to retain the conservative 0.0001-second full-window
-            // estimate instead of increasing the retarget another ten percent.
-            // A floor cannot justify a downward adjustment when
-            // the configured target interval is already at/below this estimate.
             if(targetTime <= minimumAverage)
             {
                 result = Math.Min(difficulty, maximum);
@@ -207,8 +281,6 @@ public static class VarDiffManager
         var candidate = product / average;
         if(!double.IsFinite(candidate) || product == 0 || double.IsSubnormal(product))
         {
-            // Preserve ordinary arithmetic, but avoid intermediate overflow or
-            // underflow when the final proportional result is representable.
             var d = Math.ILogB(difficulty);
             var t = Math.ILogB(targetTime);
             var a = Math.ILogB(average);
@@ -221,17 +293,11 @@ public static class VarDiffManager
         return double.IsFinite(result);
     }
 
-    /// <summary>
-    /// Assumes to be called with lock held
-    /// </summary>
     private static bool TryApplyNewDiff(ref double newDiff, double oldDiff, double minDiff, double maxDiff, long ts,
         VarDiffContext ctx, VarDiffConfig options, IMasterClock clock, bool requiresInteger)
     {
         if(requiresInteger)
         {
-            // Both constraints must hold on the final assignment. An outside-range
-            // worker or runtime configuration change must not let a bounds clamp
-            // override MaxDelta. An empty integer intersection is a no-op.
             var lower = minDiff;
             var upper = maxDiff;
             if(options.MaxDelta is double limit && (!double.IsFinite(limit) || limit < 0))
@@ -257,17 +323,13 @@ public static class VarDiffManager
         }
         else
         {
-            // Preserve continuous-difficulty families' existing delta/bounds policy.
             if(options.MaxDelta is > 0)
             {
                 var delta = Math.Abs(newDiff - oldDiff);
                 if(delta > options.MaxDelta)
-                {
-                    if(newDiff > oldDiff)
-                        newDiff = oldDiff + options.MaxDelta.Value;
-                    else if(newDiff < oldDiff)
-                        newDiff = oldDiff - options.MaxDelta.Value;
-                }
+                    newDiff = newDiff > oldDiff
+                        ? oldDiff + options.MaxDelta.Value
+                        : oldDiff - options.MaxDelta.Value;
             }
             if(options.MaxDeltaPercent is > 0)
             {
@@ -280,14 +342,11 @@ public static class VarDiffManager
                 newDiff = maxDiff;
         }
 
-        // RTC if the Diff is changed
         if(!(newDiff < oldDiff) && !(newDiff > oldDiff))
             return false;
 
         ctx.LastRetargetTimestamp = ts;
         ctx.LastUpdate = clock.Now;
-
-        // Due to change of diff, Buffer needs to be cleared
         if(ctx.TimeBuffer != null)
             ctx.TimeBuffer = new CircularBuffer<double>(BufferSize);
 

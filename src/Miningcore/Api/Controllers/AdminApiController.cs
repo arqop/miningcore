@@ -7,6 +7,7 @@ using Miningcore.Extensions;
 using Miningcore.Mining;
 using Miningcore.Persistence.Repositories;
 using Miningcore.Util;
+using Miningcore.VarDiff;
 using System.Collections.Concurrent;
 using System.Net;
 using NLog;
@@ -25,10 +26,12 @@ public class AdminApiController : ApiControllerBase
         pools = ctx.Resolve<ConcurrentDictionary<string, IMiningPool>>();
         paymentsRepo = ctx.Resolve<IPaymentRepository>();
         balanceRepo = ctx.Resolve<IBalanceRepository>();
+        varDiffExperiments = ctx.Resolve<VarDiffExperimentManager>();
     }
 
     private readonly IPaymentRepository paymentsRepo;
     private readonly IBalanceRepository balanceRepo;
+    private readonly VarDiffExperimentManager varDiffExperiments;
     private readonly IMinerRepository minerRepo;
     private readonly ConcurrentDictionary<string, IMiningPool> pools;
 
@@ -41,6 +44,81 @@ public class AdminApiController : ApiControllerBase
     {
         if(FindPoolIncludingDisabled(poolId) == null) throw new ApiException($"Unknown pool {poolId}", HttpStatusCode.NotFound);
         return Ok(WorkerActivityTracker.GetPool(poolId));
+    }
+
+    [HttpGet("pools/{poolId}/ports/{port:int}/vardiff-ab")]
+    public ActionResult<VarDiffExperimentSnapshot> GetVarDiffExperiment(string poolId, int port)
+    {
+        RequireVarDiffEndpoint(poolId, port);
+        return Ok(varDiffExperiments.Get(poolId, port));
+    }
+
+    [HttpPut("pools/{poolId}/ports/{port:int}/vardiff-ab/profiles")]
+    public ActionResult<VarDiffExperimentSnapshot> SetVarDiffExperimentProfiles(
+        string poolId, int port, [FromBody] UpdateVarDiffExperimentProfilesRequest request)
+    {
+        RequireVarDiffEndpoint(poolId, port);
+        if(request?.Baseline == null || request.Candidate == null)
+            throw new ApiException("Baseline and Candidate profiles are required", HttpStatusCode.BadRequest);
+
+        try
+        {
+            var result = varDiffExperiments.SetProfiles(poolId, port, request.Baseline, request.Candidate);
+            logger.Info(() => $"Updated VarDiff A/B profiles for pool {poolId} port {port}");
+            return Ok(result);
+        }
+        catch(ArgumentOutOfRangeException ex)
+        {
+            throw new ApiException(ex.Message, HttpStatusCode.BadRequest);
+        }
+    }
+
+    [HttpPut("pools/{poolId}/ports/{port:int}/vardiff-ab/assignments")]
+    public ActionResult<VarDiffExperimentSnapshot> AssignVarDiffExperimentWorker(
+        string poolId, int port, [FromBody] AssignVarDiffExperimentWorkerRequest request)
+    {
+        RequireVarDiffEndpoint(poolId, port);
+        if(request == null || string.IsNullOrWhiteSpace(request.Miner) ||
+           string.IsNullOrWhiteSpace(request.Worker) ||
+           !VarDiffExperimentManager.TryParseProfileName(request.Profile, out var profile))
+            throw new ApiException("Miner, worker, and profile (Baseline or Candidate) are required",
+                HttpStatusCode.BadRequest);
+
+        try
+        {
+            var result = varDiffExperiments.Assign(poolId, port, request.Miner, request.Worker, profile);
+            logger.Info(() => $"Assigned VarDiff {profile} to {request.Miner}.{request.Worker} on pool {poolId} port {port}");
+            return Ok(result);
+        }
+        catch(ArgumentException ex)
+        {
+            throw new ApiException(ex.Message, HttpStatusCode.BadRequest);
+        }
+    }
+
+    [HttpDelete("pools/{poolId}/ports/{port:int}/vardiff-ab/assignments/{miner}/{worker}")]
+    public ActionResult<VarDiffExperimentSnapshot> RemoveVarDiffExperimentWorker(
+        string poolId, int port, string miner, string worker)
+    {
+        RequireVarDiffEndpoint(poolId, port);
+        try
+        {
+            var result = varDiffExperiments.RemoveAssignment(poolId, port, miner, worker);
+            logger.Info(() => $"Removed VarDiff A/B assignment for {miner}.{worker} on pool {poolId} port {port}");
+            return Ok(result);
+        }
+        catch(ArgumentException ex)
+        {
+            throw new ApiException(ex.Message, HttpStatusCode.BadRequest);
+        }
+    }
+
+    private void RequireVarDiffEndpoint(string poolId, int port)
+    {
+        var pool = GetPool(poolId);
+        if(!pool.Ports.TryGetValue(port, out var endpoint) || endpoint.VarDiff == null)
+            throw new ApiException($"Pool {poolId} has no VarDiff endpoint on port {port}",
+                HttpStatusCode.NotFound);
     }
 
     private static readonly ILogger logger = LogManager.GetCurrentClassLogger();

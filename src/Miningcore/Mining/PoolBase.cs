@@ -59,6 +59,7 @@ public abstract class PoolBase : StratumServer,
         this.statsRepo = statsRepo;
         this.mapper = mapper;
         this.nicehashService = nicehashService;
+        varDiffExperiments = ctx.ResolveOptional<VarDiffExperimentManager>() ?? new VarDiffExperimentManager();
     }
 
     protected PoolStats poolStats = new();
@@ -69,6 +70,7 @@ public abstract class PoolBase : StratumServer,
     protected readonly IStatsRepository statsRepo;
     protected readonly IMapper mapper;
     protected readonly NicehashService nicehashService;
+    private readonly VarDiffExperimentManager varDiffExperiments;
     protected readonly CompositeDisposable disposables = new();
     protected BlockchainStats blockchainStats;
     public IWorkerActivityTracker WorkerActivityTracker { get; set; }
@@ -261,10 +263,16 @@ public abstract class PoolBase : StratumServer,
     private double? CalculateVarDiff(StratumConnection connection, bool idle, double maximum, CancellationToken ct)
     {
         logger.Debug(() => $"[{connection.ConnectionId}] Updating VarDiff{(idle ? " [IDLE]" : "")}");
-        var options = poolConfig.Ports[connection.LocalEndpoint.Port].VarDiff;
+        var port = connection.LocalEndpoint.Port;
+        var options = poolConfig.Ports[port].VarDiff;
+        var samplingProfile = varDiffExperiments.Resolve(poolConfig.Id, port,
+            connection.Context.Miner, connection.Context.Worker);
+        // Keep the unmodified Baseline on Miningcore's existing fixed 10-share path.
+        if(samplingProfile == new VarDiffSamplingProfile(10, 0))
+            samplingProfile = null;
         var next = idle
-            ? VarDiffManager.IdleUpdate(connection.Context, options, clock, maximum, ct)
-            : VarDiffManager.Update(connection.Context, options, clock, maximum, ct);
+            ? VarDiffManager.IdleUpdate(connection.Context, options, clock, maximum, ct, samplingProfile)
+            : VarDiffManager.Update(connection.Context, options, clock, maximum, ct, samplingProfile);
         if(next.HasValue)
             logger.Info(() => $"[{connection.ConnectionId}] VarDiff update to {Math.Round(next.Value, 3)}{(idle ? " [IDLE]" : "")}");
         return next;
