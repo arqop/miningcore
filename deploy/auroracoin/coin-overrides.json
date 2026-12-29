@@ -87,5 +87,29 @@
     "explorerBlockLink": "https://explorer.bullion256.org/block/$hash$",
     "explorerTxLink": "https://explorer.bullion256.org/tx/{0}",
     "explorerAccountLink": "https://explorer.bullion256.org/address/{0}"
+  },
+  "dgco-scrypt": {
+    "name": "Digitalcoin Scrypt",
+    "canonicalName": "Digitalcoin",
+    "symbol": "DGCO",
+    "family": "bitcoin",
+    "coinbaseHasher": {
+      "hash": "sha256d"
+    },
+    "headerHasher": {
+      "hash": "scrypt",
+      "args": [
+        1024,
+        1
+      ]
+    },
+    "blockHasher": {
+      "hash": "reverse",
+      "args": [
+        {
+          "hash": "sha256d"
+        }
+      ]
+    }
   }
 }

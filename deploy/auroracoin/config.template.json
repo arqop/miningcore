@@ -863,6 +863,58 @@
       ],
       "ports": {},
       "auxiliaryOnly": true
+    },
+    {
+      "id": "dgco-scrypt-pplns",
+      "enabled": true,
+      "coin": "dgco-scrypt",
+      "address": "DQh6jniE7TrwH4FkNemKNQ552nefvU5sRp",
+      "rewardRecipients": [
+        {
+          "address": "DQh6jniE7TrwH4FkNemKNQ552nefvU5sRp",
+          "percentage": 1
+        }
+      ],
+      "enableInternalStratum": false,
+      "blockRefreshInterval": 1000,
+      "jobRebroadcastTimeout": 10,
+      "clientConnectionTimeout": 600,
+      "vardiffIdleSweepInterval": 30,
+      "banning": {
+        "enabled": true,
+        "time": 600,
+        "invalidPercent": 50,
+        "checkThreshold": 50
+      },
+      "paymentProcessing": {
+        "enabled": true,
+        "minimumPayment": 1.0,
+        "payoutScheme": "PPLNS",
+        "payoutSchemeConfig": {
+          "factor": 2.0
+        }
+      },
+      "daemons": [
+        {
+          "host": "dgco",
+          "port": 7998,
+          "user": "${DGCO_RPC_USER}",
+          "password": "${DGCO_RPC_PASSWORD}"
+        }
+      ],
+      "ports": {
+        "8894": {
+          "name": "DGCO-SCRYPT",
+          "listenAddress": "*",
+          "difficulty": 0.001,
+          "varDiff": {
+            "minDiff": 1e-05,
+            "targetTime": 15,
+            "retargetTime": 90,
+            "variancePercent": 30
+          }
+        }
+      }
     }
   ],
   "coinTemplates": [
