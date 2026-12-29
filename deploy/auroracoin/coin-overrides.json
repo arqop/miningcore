@@ -110,6 +110,7 @@
           "hash": "sha256d"
         }
       ]
-    }
+    },
+    "shareMultiplier": 65536
   }
 }
