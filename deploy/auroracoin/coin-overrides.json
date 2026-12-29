@@ -111,6 +111,7 @@
         }
       ]
     },
-    "shareMultiplier": 65536
+    "shareMultiplier": 65536,
+    "hashrateMultiplier": 65536
   }
 }
