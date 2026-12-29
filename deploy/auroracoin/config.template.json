@@ -875,7 +875,7 @@
           "percentage": 1
         }
       ],
-      "enableInternalStratum": false,
+      "enableInternalStratum": true,
       "blockRefreshInterval": 1000,
       "jobRebroadcastTimeout": 10,
       "clientConnectionTimeout": 600,
