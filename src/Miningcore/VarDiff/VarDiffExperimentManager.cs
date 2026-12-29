@@ -141,7 +141,7 @@ public sealed class VarDiffExperimentManager
     private sealed class ScopeState
     {
         public object Sync { get; } = new();
-        public VarDiffSamplingProfile Baseline { get; set; } = new(10, 0);
+        public VarDiffSamplingProfile Baseline { get; set; } = new(30, 10);
         public VarDiffSamplingProfile Candidate { get; set; } = new(30, 10);
         public Dictionary<WorkerIdentity, VarDiffExperimentProfileName> Assignments { get; } = new();
     }
