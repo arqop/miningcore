@@ -1348,7 +1348,8 @@ public class BitcoinPool : PoolBase
     {
         if(!connection.IsDisconnectRequested && tsRequest.Value.Id == null &&
             tsRequest.Value.Method is BitcoinStratumMethods.MiningConfigure or BitcoinStratumMethods.SuggestDifficulty or
-                BitcoinStratumMethods.Authorize or BitcoinStratumMethods.Subscribe)
+                BitcoinStratumMethods.Authorize or BitcoinStratumMethods.Subscribe or BitcoinStratumMethods.RoutePause or
+                BitcoinStratumMethods.RouteResume)
         {
             try { await connection.RespondErrorAsync(StratumError.MinusOne, "missing request id", null, false); }
             catch(Exception ex)
@@ -1404,6 +1405,16 @@ public class BitcoinPool : PoolBase
 
                 case BitcoinStratumMethods.SuggestDifficulty:
                     await RunTerminalAssignmentAsync(connection, () => OnSuggestDifficultyAsync(connection, tsRequest), ct);
+                    break;
+
+                case BitcoinStratumMethods.RoutePause:
+                    await RunTerminalAssignmentAsync(connection,
+                        () => OnProxyRouteActivityAsync(connection, request, false), ct);
+                    break;
+
+                case BitcoinStratumMethods.RouteResume:
+                    await RunTerminalAssignmentAsync(connection,
+                        () => OnProxyRouteActivityAsync(connection, request, true), ct);
                     break;
 
                 case BitcoinStratumMethods.MiningConfigure:
@@ -1467,6 +1478,20 @@ public class BitcoinPool : PoolBase
                 return;
             await OnRequestErrorAsync(connection, request, ex, false, ct);
         }
+    }
+
+    private async Task OnProxyRouteActivityAsync(StratumConnection connection, JsonRpcRequest request, bool active)
+    {
+        if(!connection.Context.IsAuthorized)
+        {
+            await connection.RespondErrorAsync(StratumError.Other,
+                "Worker must be authorized before changing route vardiff activity", request.Id, false);
+            return;
+        }
+
+        SetVarDiffRouteActive(connection, active);
+        await connection.RespondAsync(new JsonRpcResponse<object>(true, request.Id));
+        logger.Debug(() => $"[{connection.ConnectionId}] Proxy route vardiff {(active ? "resumed" : "paused")}: miner={connection.Context.Miner ?? "-"} worker={connection.Context.Worker ?? "-"}");
     }
 
     protected override Task RespondDifficultyBudgetRefusalAsync(StratumConnection connection, JsonRpcRequest request)

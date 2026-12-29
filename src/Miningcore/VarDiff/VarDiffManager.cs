@@ -29,6 +29,16 @@ public static class VarDiffManager
             var difficulty = context.Difficulty;
             PrepareEstimatorProfile(ctx, samplingProfile);
 
+            // Keep a late accepted share from a route that has just paused. Its
+            // active interval is folded into the estimator when the route resumes.
+            if(ctx.IsRoutePaused)
+            {
+                if(ctx.RoutePausedShareCount < long.MaxValue)
+                    ctx.RoutePausedShareCount++;
+                ctx.RoutePausedShareDifficulty = difficulty;
+                return null;
+            }
+
             if(ctx.LastShareTimestamp.HasValue)
             {
                 if(RebaseInvalidTiming(ctx, ts, ctx.LastShareTimestamp.Value))
@@ -117,6 +127,8 @@ public static class VarDiffManager
             ct.ThrowIfCancellationRequested();
             if(!ReferenceEquals(ctx, context.VarDiff))
                 return null;
+            if(ctx.IsRoutePaused)
+                return null;
             var ts = ctx.TimeProvider.GetTimestamp();
             var difficulty = context.Difficulty;
             PrepareEstimatorProfile(ctx, samplingProfile);
@@ -179,6 +191,114 @@ public static class VarDiffManager
         }
 
         return null;
+    }
+
+    public static void Pause(WorkerContextBase context)
+    {
+        var ctx = context?.VarDiff;
+        if(ctx == null)
+            return;
+
+        lock(ctx)
+        {
+            if(ctx.IsRoutePaused)
+                return;
+
+            var ts = ctx.TimeProvider.GetTimestamp();
+            if(ts < ctx.LastRetargetTimestamp || ctx.LastShareTimestamp is { } lastShare && ts < lastShare)
+            {
+                ctx.LastShareTimestamp = ts;
+                ctx.LastRetargetTimestamp = ts;
+                ctx.TimeBuffer = null;
+                ctx.EstimatorSamples.Clear();
+            }
+
+            ctx.RoutePausedAtTimestamp = ts;
+            ctx.RoutePausedActiveElapsedSeconds = ctx.LastShareTimestamp is { } previousShare
+                ? ElapsedSeconds(ctx, previousShare, ts)
+                : 0;
+            ctx.RoutePausedShareCount = 0;
+            ctx.RoutePausedShareDifficulty = context.Difficulty;
+            ctx.IsRoutePaused = true;
+        }
+    }
+
+    public static void Resume(WorkerContextBase context, VarDiffSamplingProfile samplingProfile = null)
+    {
+        var ctx = context?.VarDiff;
+        if(ctx == null)
+            return;
+
+        lock(ctx)
+        {
+            if(!ctx.IsRoutePaused)
+                return;
+
+            var ts = ctx.TimeProvider.GetTimestamp();
+            var pausedAt = ctx.RoutePausedAtTimestamp ?? ts;
+            if(ts < pausedAt)
+            {
+                ctx.LastShareTimestamp = ts;
+                ctx.LastRetargetTimestamp = ts;
+                ctx.TimeBuffer = null;
+                ctx.EstimatorSamples.Clear();
+                ctx.RoutePausedShareCount = 0;
+                ctx.IsRoutePaused = false;
+                ctx.RoutePausedAtTimestamp = null;
+                return;
+            }
+
+            PrepareEstimatorProfile(ctx, samplingProfile);
+            var pausedDuration = ts - pausedAt;
+            if(ctx.LastRetargetTimestamp <= long.MaxValue - pausedDuration)
+                ctx.LastRetargetTimestamp += pausedDuration;
+            else
+                ctx.LastRetargetTimestamp = ts;
+
+            if(ctx.RoutePausedShareCount > 0)
+            {
+                var interval = ctx.RoutePausedActiveElapsedSeconds / ctx.RoutePausedShareCount;
+                if(double.IsFinite(interval) && interval > 0)
+                {
+                    var sampleCapacity = samplingProfile?.SampleCount ?? BufferSize;
+                    var samplesToRetain = (int) Math.Min(ctx.RoutePausedShareCount, sampleCapacity);
+                    if(samplingProfile == null)
+                    {
+                        ctx.TimeBuffer ??= new CircularBuffer<double>(BufferSize);
+                        for(var i = 0; i < samplesToRetain; i++)
+                            ctx.TimeBuffer.PushBack(interval);
+                    }
+                    else if(IsValid(samplingProfile))
+                    {
+                        for(var i = 0; i < samplesToRetain; i++)
+                            ctx.EstimatorSamples.Add(new VarDiffSample(interval, ctx.RoutePausedShareDifficulty));
+                        TrimEstimatorHistory(ctx);
+                    }
+                }
+
+                // The accepted late shares account for the active interval ending
+                // at pause. Start the next interval at resume.
+                ctx.LastShareTimestamp = ts;
+            }
+            else if(ctx.LastShareTimestamp is { } lastShare)
+            {
+                if(lastShare <= long.MaxValue - pausedDuration)
+                    ctx.LastShareTimestamp = lastShare + pausedDuration;
+                else
+                    ctx.LastShareTimestamp = ts;
+            }
+            else
+            {
+                // A route with no prior shares starts its first active interval
+                // at resume; its paused lifetime is not hash time.
+                ctx.LastShareTimestamp = ts;
+            }
+
+            ctx.RoutePausedShareCount = 0;
+            ctx.RoutePausedActiveElapsedSeconds = 0;
+            ctx.RoutePausedAtTimestamp = null;
+            ctx.IsRoutePaused = false;
+        }
     }
 
     private static void PrepareEstimatorProfile(VarDiffContext ctx, VarDiffSamplingProfile profile)

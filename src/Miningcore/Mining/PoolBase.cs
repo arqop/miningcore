@@ -278,6 +278,25 @@ public abstract class PoolBase : StratumServer,
         return next;
     }
 
+    protected void SetVarDiffRouteActive(StratumConnection connection, bool active)
+    {
+        var context = connection?.Context;
+        if(context?.VarDiff == null)
+            return;
+
+        if(!active)
+        {
+            VarDiffManager.Pause(context);
+            return;
+        }
+
+        var samplingProfile = varDiffExperiments.Resolve(poolConfig.Id, connection.LocalEndpoint.Port,
+            context.Miner, context.Worker);
+        if(samplingProfile == new VarDiffSamplingProfile(10, 0))
+            samplingProfile = null;
+        VarDiffManager.Resume(context, samplingProfile);
+    }
+
     private async Task RunIdleSweepsAsync(int interval, Func<CancellationToken, Task> sweep, CancellationToken ct)
     {
         await Guard(async () =>

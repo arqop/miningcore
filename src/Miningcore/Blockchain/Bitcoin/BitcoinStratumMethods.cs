@@ -32,6 +32,12 @@ public class BitcoinStratumMethods
     /// </summary>
     public const string SetDifficulty = "mining.set_difficulty";
 
+    /// <summary>Proxy extension: suspend vardiff while this connection hashes another route.</summary>
+    public const string RoutePause = "mining.pause";
+
+    /// <summary>Proxy extension: resume vardiff for this active route connection.</summary>
+    public const string RouteResume = "mining.resume";
+
     /// <summary>
     /// This call simply dumps transactions used for given job. Thanks to this, miners now have
     /// everything needed to reconstruct source block template used by the pool and they can
