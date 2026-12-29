@@ -12,6 +12,11 @@ default keeps up to the latest **30 accepted-share intervals** for each connecti
 have more weight: an older sample's weight is halved for every **10 newer shares**. This is an
 exponential age weighting measured in shares, not wall-clock time.
 
+This same sampling estimator is used by every VarDiff-enabled pool port. The Baseline profile is
+the default for unassigned workers, and both Baseline and Candidate currently default to 30/10.
+The estimator is shared; target intervals, retarget cadence, variance bands and adjustment limits
+are configured separately for each port.
+
 The estimator retains its rolling history after a difficulty retarget. Because each sample records
 the difficulty at which it was found, Miningcore normalizes mixed-difficulty history to the
 worker's current difficulty before calculating the interval. A retarget therefore does not throw
@@ -37,6 +42,12 @@ The Bitcoin merged-mining endpoint on port 3333 currently uses:
 The retarget fraction smooths the calculated adjustment first; the 25% delta is an outer cap.
 Actual changes can be much smaller than 25%. The estimator updates from accepted shares, and the
 pool's normal retarget timing and difficulty bounds still apply.
+
+These Bitcoin settings are not the adjustment settings for every coin. In the current deployment,
+the other VarDiff ports also use the 30/10 sampling estimator and target 15-second shares, but use
+90-second retarget checks and a 30% variance band. They do not currently set Bitcoin's 25%
+maximum-delta cap or its 0.25 retarget fraction. See each port's config before comparing how
+quickly its difficulty can move.
 
 ## Runtime profiles
 

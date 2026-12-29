@@ -5,7 +5,9 @@ Miningcore exposes two runtime sampling profiles per pool and Stratum port:
 - **Baseline** is the pool-wide default profile. It uses 30 shares with a 10-share half-life.
 - **Candidate** is the experiment profile and also defaults to 30 shares with a 10-share half-life. Change Candidate and assign selected workers only when running an A/B experiment.
 
-See the [VarDiff guide](variable-difficulty.md) for how the rolling estimator, retarget smoothing, and Bitcoin port limits work.
+The 30/10 sampling estimator is shared by all VarDiff-enabled ports. Per-port retarget timing,
+variance and adjustment caps remain separate configuration. See the
+[VarDiff guide](variable-difficulty.md) for the current Bitcoin and non-Bitcoin settings.
 
 The profile manager is consulted for every share and idle retarget, so changing profiles or moving a worker between arms affects an already connected worker on its next vardiff calculation. Difficulty still changes only when Miningcore's normal retarget timing and range rules permit it. Worker assignment keys are the exact miner address and worker name, scoped to pool and port. Unassigned workers use Baseline.
 
