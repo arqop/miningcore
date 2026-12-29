@@ -210,7 +210,7 @@
             "retargetTime": 60,
             "variancePercent": 40,
             "retargetFraction": 0.25,
-            "maxDeltaPercent": 25
+            "maxDeltaPercent": 5
           },
           "tls": true,
           "tlsAuto": true,
