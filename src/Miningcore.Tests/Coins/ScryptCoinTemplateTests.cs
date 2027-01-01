@@ -63,6 +63,35 @@ public class ScryptCoinTemplateTests : TestBase
             output.ToHexString());
     }
 
+    [Fact]
+    public void BitcoinCashIITemplate_UsesSegwitGbtRule()
+    {
+        var template = GetTemplate("bitcoin-cash-ii");
+
+        Assert.Equal("BCH2", template.Symbol);
+        Assert.Equal(CoinFamily.Bitcoin, template.Family);
+        Assert.IsType<Sha256D>(template.CoinbaseHasherValue);
+        Assert.IsType<Sha256D>(template.HeaderHasherValue);
+        Assert.IsType<DigestReverser>(template.BlockHasherValue);
+
+        var parameters = BitcoinJobManager.BuildBlockTemplateParams(template);
+        var request = JObject.FromObject(Assert.Single(parameters));
+
+        Assert.Equal(new[] {"segwit"}, request["rules"].Values<string>());
+    }
+
+    [Fact]
+    public void ScriptPubKeyDestination_PreservesValidatedOutputScript()
+    {
+        var expected = new Key().PubKey.GetAddress(ScriptPubKeyType.Legacy,
+            Network.Main);
+        var actual = BitcoinUtils.ScriptPubKeyToDestination(
+            expected.ScriptPubKey.ToHex(), Network.Main);
+
+        Assert.Equal(expected.ScriptPubKey.ToHex(),
+            actual.ScriptPubKey.ToHex());
+    }
+
     [Theory]
     [InlineData("catcoin")]
     [InlineData("cyberyen")]

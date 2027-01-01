@@ -42,6 +42,14 @@ public static class BitcoinUtils
         return trashAddress.ScriptPubKey.GetDestinationAddress(bcash);
     }
 
+    public static IDestination ScriptPubKeyToDestination(string scriptPubKeyHex, Network expectedNetwork)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptPubKeyHex);
+        ArgumentNullException.ThrowIfNull(expectedNetwork);
+
+        return new Script(scriptPubKeyHex).GetDestinationAddress(expectedNetwork);
+    }
+
     public static IDestination LitecoinAddressToDestination(string address, Network expectedNetwork)
     {
         var litecoin = NBitcoin.Altcoins.Litecoin.Instance.GetNetwork(expectedNetwork.ChainName);

@@ -467,6 +467,31 @@
             }
         }
     },
+    "bitcoin-cash-ii": {
+        "name": "Bitcoin Cash II",
+        "canonicalName": "Bitcoin Cash II",
+        "symbol": "BCH2",
+        "family": "bitcoin",
+        "website": "https://bch2.org/",
+        "github": "https://gitlab.com/bitcoincashii/bitcoincashII-core",
+        "market": "https://www.coingecko.com/en/coins/bitcoin-cash-ii",
+        "coinbaseHasher": {
+            "hash": "sha256d"
+        },
+        "headerHasher": {
+            "hash": "sha256d"
+        },
+        "blockHasher": {
+            "hash": "reverse",
+            "args": [
+                {
+                    "hash": "sha256d"
+                }
+            ]
+        },
+        "networkHashrateTargetBlockTime": 600,
+        "coinbaseMinConfimations": 100
+    },
     "bitcoin-cash": {
         "name": "Bitcoin Cash",
         "canonicalName": "Bitcoin-Cash",

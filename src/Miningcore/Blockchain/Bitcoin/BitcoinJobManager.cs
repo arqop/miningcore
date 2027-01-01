@@ -460,19 +460,58 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
             return null;
 
         IDestination destination;
-        try
+        if(string.Equals(poolConfig.Coin, "bitcoin-cash-ii", StringComparison.Ordinal))
         {
-            destination = ResolveDirectPayoutDestination(address, network,
-                poolConfig.Coin);
-        }
+            var response = await rpc.ExecuteAsync<JToken>(logger,
+                BitcoinCommands.ValidateAddress, ct, new[] { address });
+            ct.ThrowIfCancellationRequested();
 
-        catch(PoolStartupException)
-        {
-            throw;
+            if(response.Error != null)
+                throw new StratumException(StratumError.Other,
+                    "Payout address validation is temporarily unavailable");
+
+            if(response.Response is not JObject addressInfo ||
+               addressInfo.GetValue("isvalid", StringComparison.OrdinalIgnoreCase) is not JValue { Type: JTokenType.Boolean } valid)
+                throw new StratumException(StratumError.Other,
+                    "Payout address validation returned an invalid response");
+
+            if(!valid.Value<bool>())
+                return null;
+
+            var scriptPubKey = addressInfo.GetValue("scriptPubKey",
+                StringComparison.OrdinalIgnoreCase)?.Value<string>();
+            if(string.IsNullOrWhiteSpace(scriptPubKey))
+                throw new StratumException(StratumError.Other,
+                    "Payout address validation did not return a script");
+
+            try
+            {
+                destination = BitcoinUtils.ScriptPubKeyToDestination(
+                    scriptPubKey, network);
+            }
+            catch
+            {
+                return null;
+            }
         }
-        catch
+        else
         {
-            return null;
+            try
+            {
+                destination = ResolveDirectPayoutDestination(address, network,
+                    poolConfig.Coin);
+            }
+            catch(PoolStartupException)
+            {
+                throw;
+            }
+            catch
+            {
+                return null;
+            }
+
+            if(!await ValidateAddressAsync(address, ct))
+                return null;
         }
 
         if(directCoinbaseRecipients.Any(x => string.Equals(x.ScriptPubKey,
@@ -480,7 +519,7 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
                StringComparison.OrdinalIgnoreCase)))
             return null;
 
-        return await ValidateAddressAsync(address, ct) ? destination : null;
+        return destination;
     }
 
     internal static IDestination ResolveDirectPayoutDestination(
