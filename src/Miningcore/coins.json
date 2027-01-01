@@ -472,6 +472,7 @@
         "canonicalName": "Bitcoin Cash II",
         "symbol": "BCH2",
         "family": "bitcoin",
+        "transactionWeightIsByteSize": true,
         "website": "https://bch2.org/",
         "github": "https://gitlab.com/bitcoincashii/bitcoincashII-core",
         "market": "https://www.coingecko.com/en/coins/bitcoin-cash-ii",

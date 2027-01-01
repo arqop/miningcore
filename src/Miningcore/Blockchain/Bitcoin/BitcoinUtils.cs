@@ -47,7 +47,8 @@ public static class BitcoinUtils
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptPubKeyHex);
         ArgumentNullException.ThrowIfNull(expectedNetwork);
 
-        return new Script(scriptPubKeyHex).GetDestinationAddress(expectedNetwork);
+        return new Script(Convert.FromHexString(scriptPubKeyHex))
+            .GetDestinationAddress(expectedNetwork);
     }
 
     public static IDestination LitecoinAddressToDestination(string address, Network expectedNetwork)

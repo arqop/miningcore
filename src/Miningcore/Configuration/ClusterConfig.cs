@@ -359,6 +359,14 @@ public partial class BitcoinTemplate : CoinTemplate
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool HasMWEB { get; set; }
 
+    /// <summary>
+    /// The daemon reports serialized transaction bytes in the GBT weight field.
+    /// Miningcore converts this byte size to Bitcoin weight units for block
+    /// construction and validation.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool TransactionWeightIsByteSize { get; set; }
+
     /// <summary>Serialize Zetacoin's empty PoW block-signature vector.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool HasEmptyBlockSignature { get; set; }

@@ -218,7 +218,8 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
                             directCoinbaseRecipients);
                         BitcoinJob.ValidateBlockTemplateTransactionWeights(
                             blockTemplate, network,
-                            allowDaemonReportedWeights: coin.HasMWEB);
+                            allowDaemonReportedWeights: coin.HasMWEB,
+                            daemonReportsTransactionSize: coin.TransactionWeightIsByteSize);
                     }
                     catch(PoolStartupException)
                     {
