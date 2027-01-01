@@ -152,8 +152,13 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
             {
                 directCoinbaseRecipients = BitcoinDirectCoinbase.ValidateRecipients(
                     poolConfig.RewardRecipients,
-                    address => ResolveDirectPayoutDestination(address,
-                        network, poolConfig.Coin));
+                    address => string.Equals(poolConfig.Coin,
+                            "bitcoin-cash-ii", StringComparison.Ordinal) &&
+                        string.Equals(address, poolConfig.Address,
+                            StringComparison.Ordinal) ?
+                        poolAddressDestination :
+                        ResolveDirectPayoutDestination(address, network,
+                            poolConfig.Coin));
             }
             catch(Exception ex) when(ex is not PoolStartupException)
             {

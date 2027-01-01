@@ -923,7 +923,7 @@
       "address": "${BCH2_POOL_ADDRESS}",
       "rewardRecipients": [
         {
-          "address": "${BCH2_FEE_ADDRESS}",
+          "address": "${BCH2_POOL_ADDRESS}",
           "percentage": 1
         }
       ],

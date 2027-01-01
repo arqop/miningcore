@@ -800,7 +800,12 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
             if(extraPoolConfig != null && extraPoolConfig.AddressType != BitcoinAddressType.Legacy)
                 logger.Info(()=> $"Interpreting pool address {poolConfig.Address} as type {extraPoolConfig?.AddressType.ToString()}");
 
-            poolAddressDestination = AddressToDestination(poolConfig.Address, extraPoolConfig?.AddressType);
+            poolAddressDestination = string.Equals(poolConfig.Coin,
+                "bitcoin-cash-ii", StringComparison.Ordinal) ?
+                BitcoinUtils.ScriptPubKeyToDestination(
+                    validateAddressResponse.ScriptPubKey, network) :
+                AddressToDestination(poolConfig.Address,
+                    extraPoolConfig?.AddressType);
         }
 
         else
