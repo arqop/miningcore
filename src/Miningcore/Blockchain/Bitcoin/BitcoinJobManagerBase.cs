@@ -57,6 +57,8 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
     protected TimeSpan jobRebroadcastTimeout;
     protected Network network;
     protected IDestination poolAddressDestination;
+    protected readonly Dictionary<string, IDestination> validatedBch2RecipientDestinations =
+        new(StringComparer.OrdinalIgnoreCase);
     private int missingVerifiedJobWarningEmitted;
     internal const string MissingVerifiedJobWarning =
         "Job publication suppressed because no verified job is available yet";
@@ -731,6 +733,28 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
         // the RPC used to discover PoS/pseudo-PoS behavior.
         if(poolConfig.Template is not BitcoinBlake2bTemplate)
             requests.Add(new RpcRequest(BitcoinCommands.GetDifficulty));
+
+        var bch2RecipientResponseIndexes =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if(string.Equals(poolConfig.Coin, "bitcoin-cash-ii",
+               StringComparison.Ordinal) &&
+           extraPoolConfig?.SoloCoinbasePayout == true)
+        {
+            foreach(var address in (poolConfig.RewardRecipients ??
+                        Array.Empty<RewardRecipient>())
+                    .Where(x => x?.Percentage > 0 &&
+                        !string.IsNullOrWhiteSpace(x.Address))
+                    .Select(x => x.Address.Trim())
+                    .Where(x => !string.Equals(x, poolConfig.Address,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                bch2RecipientResponseIndexes[address] = requests.Count;
+                requests.Add(new RpcRequest(BitcoinCommands.ValidateAddress,
+                    new[] { address }));
+            }
+        }
+
         var responses = await ExecuteStartupBatchAsync(ct, requests.ToArray());
 
         if(responses.Any(x => x.Error != null))
@@ -785,6 +809,26 @@ public abstract class BitcoinJobManagerBase<TJob> : JobManagerBase<TJob>
         }
         else
             network = daemonInfoResponse.Testnet ? Network.TestNet : Network.Main;
+
+        foreach(var entry in bch2RecipientResponseIndexes)
+        {
+            var response = responses[entry.Value];
+            if(response.Error != null || response.Response == null)
+                throw new PoolStartupException(
+                    $"Could not validate BCH2 direct SOLO recipient: {response.Error?.Message ?? "empty response"}",
+                    poolConfig.Id);
+
+            var validatedAddress = response.Response
+                .ToObject<ValidateAddressResponse>();
+            if(validatedAddress is not { IsValid: true } ||
+               string.IsNullOrWhiteSpace(validatedAddress.ScriptPubKey))
+                throw new PoolStartupException(
+                    "BCH2 daemon did not return a valid recipient script", poolConfig.Id);
+
+            validatedBch2RecipientDestinations[entry.Key] =
+                BitcoinUtils.ScriptPubKeyToDestination(
+                    validatedAddress.ScriptPubKey, network);
+        }
 
         // ensure pool owns wallet
         if(validateAddressResponse is not {IsValid: true})

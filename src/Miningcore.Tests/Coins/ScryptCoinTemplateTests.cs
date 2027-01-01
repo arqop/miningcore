@@ -93,6 +93,20 @@ public class ScryptCoinTemplateTests : TestBase
     }
 
     [Fact]
+    public void BitcoinCashIIDirectPayout_UsesDaemonValidatedCashAddrScript()
+    {
+        const string address =
+            "bitcoincash:qzyvaurh8vlj22jvyhpdce6ld4lt3zfc3svyt665de";
+        var expected = BitcoinUtils.BCashAddressToDestination(address,
+            Network.Main);
+
+        var actual = BitcoinJobManager.ResolveDirectPayoutDestination(
+            address, Network.Main, "bitcoin-cash-ii", expected);
+
+        Assert.Equal(expected.ScriptPubKey, actual.ScriptPubKey);
+    }
+
+    [Fact]
     public void BitcoinCashIITemplate_ConvertsDaemonTransactionByteSizeToWeight()
     {
         const string transactionData = "0200000001529d4a84b3efe664dcac36551cbe74cb482414dd2da8116867c0871f822950cd000000006a4730440220341353ee51d5d6024c7cd8eca90f1624f7e0ed82d165dccfa914b479923cefbf02204241cbf24a09f49e66d55d4cf5658afec6fc859dba4d48a42bd8693ee4840ee94121030ff6618b2a020619d62b6f8fd202a1510f4268967466ebd8e0867de00273ec8efeffffff0248777d01000000001976a914e3885e771d5b0bbfee9d505d6ec13ef3b662dcb988acc0798828010000001976a914f868f17f7310b4edff392c0363b1de28d48be7e188acf1790100";

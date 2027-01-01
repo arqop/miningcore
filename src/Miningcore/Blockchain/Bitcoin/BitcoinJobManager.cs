@@ -158,7 +158,10 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
                             StringComparison.Ordinal) ?
                         poolAddressDestination :
                         ResolveDirectPayoutDestination(address, network,
-                            poolConfig.Coin));
+                            poolConfig.Coin,
+                            validatedBch2RecipientDestinations.TryGetValue(
+                                address, out var validatedDestination) ?
+                                validatedDestination : null));
             }
             catch(Exception ex) when(ex is not PoolStartupException)
             {
@@ -529,10 +532,15 @@ public class BitcoinJobManager : BitcoinJobManagerBase<BitcoinJob>
     }
 
     internal static IDestination ResolveDirectPayoutDestination(
-        string address, Network expectedNetwork, string coinName = "bitcoin")
+        string address, Network expectedNetwork, string coinName = "bitcoin",
+        IDestination validatedDestination = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
         ArgumentNullException.ThrowIfNull(expectedNetwork);
+
+        if(string.Equals(coinName, "bitcoin-cash-ii", StringComparison.Ordinal) &&
+           validatedDestination != null)
+            return validatedDestination;
 
         if(string.Equals(coinName, "litecoin", StringComparison.Ordinal))
             return BitcoinUtils.LitecoinAddressToDestination(address,
