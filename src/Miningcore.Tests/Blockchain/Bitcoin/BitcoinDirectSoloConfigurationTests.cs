@@ -131,6 +131,26 @@ public class BitcoinDirectSoloConfigurationTests
     }
 
     [Fact]
+    public void BitcoinCashIISolo_AcceptsCanonicalTemplateAndRequiresSchema()
+    {
+        var config = CreateConfig();
+        var pool = config.Pools[0];
+        pool.Id = "bch2-direct";
+        pool.Coin = "bitcoin-cash-ii";
+        pool.Template = new BitcoinTemplate
+        {
+            Family = CoinFamily.Bitcoin,
+            Symbol = "BCH2",
+            CanonicalName = "Bitcoin Cash II",
+        };
+
+        Program.ValidateBitcoinDirectSoloDeployment(config,
+            requireAssignedTemplates: true);
+
+        Assert.True(Program.RequiresBitcoinDirectSoloPersistence(config));
+    }
+
+    [Fact]
     public void CanonicalBitcoinSolo_RequiresDirectSettlementSchema()
     {
         var config = CreateConfig();

@@ -2835,11 +2835,13 @@ public class Program : ProcessStatusBackgroundService
             if(!string.Equals(pool.Coin, "bitcoin",
                    StringComparison.Ordinal) &&
                !string.Equals(pool.Coin, "litecoin",
+                   StringComparison.Ordinal) &&
+               !string.Equals(pool.Coin, "bitcoin-cash-ii",
                    StringComparison.Ordinal))
                 throw new PoolStartupException(
                     $"Pool '{pool.Id}' enables direct SOLO coinbase payout, " +
-                    "which is supported only by the canonical 'bitcoin' or " +
-                    "'litecoin' template" +
+                    "which is supported only by canonical 'bitcoin', " +
+                    "'litecoin' or 'bitcoin-cash-ii' templates" +
                     implicitPoolHint,
                     pool.Id);
             if(pool.EnableInternalStratum != true)
@@ -2936,6 +2938,7 @@ public class Program : ProcessStatusBackgroundService
         {
             "bitcoin" => ("BTC", "Bitcoin"),
             "litecoin" => ("LTC", "Litecoin"),
+            "bitcoin-cash-ii" => ("BCH2", "Bitcoin Cash II"),
             _ => (null, null),
         };
 
